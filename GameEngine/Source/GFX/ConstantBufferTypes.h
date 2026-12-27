@@ -7,6 +7,8 @@ struct CB_VS_SimpleShader
 	DirectX::XMFLOAT4X4 worldMatrix;
 	DirectX::XMFLOAT4X4 viewMatrix;
 	DirectX::XMFLOAT4X4 projectionMatrix;
+	DirectX::XMFLOAT4X4 prevViewProjMatrix;
+	DirectX::XMFLOAT4X4 viewProjNoJitterMatrix;
 };
 struct CB_VS_Per_Object_Shader
 {
@@ -60,11 +62,14 @@ struct CB_SHADER_LIGHTS
 	DirectX::XMFLOAT3 padding3;
 };
 
-struct CB_SHADER_FXAA
+struct CB_SHADER_POSTPROCESS
 {
 	DirectX::XMFLOAT2 invScreenSize;
 	float contrastThreshold = 0.04f;
 	float blendStrength = 0.5f;
+	float blendFactor = 0.1f;
+	float historyValid = 0.0f;
+	DirectX::XMFLOAT2 padding = DirectX::XMFLOAT2(0.0f, 0.0f);
 };
 
 /************ COMPUTE SHADERS *******************/

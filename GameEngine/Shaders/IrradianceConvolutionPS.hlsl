@@ -7,7 +7,7 @@ struct PSInput
 };
 
 
-TextureCube cubeMapTexture : register(t4, space0);
+TextureCube cubeMapTexture : register(t6, space0);
 SamplerState gSampler : register(s0);
 
 float4 Main(PSInput input) : SV_TARGET

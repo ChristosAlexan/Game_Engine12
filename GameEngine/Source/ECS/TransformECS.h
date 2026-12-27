@@ -14,8 +14,10 @@ namespace ECS
 		DirectX::XMFLOAT4 rotation = { 0, 0, 0, 1};
 		DirectX::XMFLOAT3 scale = { 1, 1, 1 };
 
+		DirectX::XMMATRIX prevWorldMatrix = DirectX::XMMatrixIdentity();
 		DirectX::XMMATRIX worldMatrix = DirectX::XMMatrixIdentity();
 		std::vector<DirectX::XMMATRIX> anim_transform;
 		AABB aabb;
+		bool hasPrevWorld = false;
 	};
 }

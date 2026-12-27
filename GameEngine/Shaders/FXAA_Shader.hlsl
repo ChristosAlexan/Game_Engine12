@@ -1,11 +1,14 @@
 Texture2D<float4> gColorTexture : register(t5);
 SamplerState gSampler : register(s0);
 
-cbuffer FXAAConstants : register(b5)
+cbuffer PostProcessConstants : register(b5)
 {
     float2 invScreenSize;
     float contrastThreshold;
     float blendStrength;
+    float blendFactor; // start with 0.1
+    float historyValid; // 0 on first frame, resize, camera cut
+    float2 padding;
 };
 
 struct PSInput

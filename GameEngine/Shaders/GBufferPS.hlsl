@@ -9,6 +9,8 @@ struct PSInput
     float3 binormal : BINORMAL;
     float3 worldPos : WORLD_POSITION;
     nointerpolation uint meshIndex : MESHINDEX;
+    float4 currPos : CURR_POSITION;
+    float4 prevPos : PREV_POSITION;
 };
 
 struct GBufferOutput
@@ -17,6 +19,7 @@ struct GBufferOutput
     float4 normal : SV_Target1;
     float4 roughMetalMask : SV_Target2; // Mask is used to exclude pixels from lighting calculations and just output the color(useful for lights)
     float4 worldPosDepth : SV_Target3;
+    float2 velocity : SV_Target4;
 };
 
 struct MeshDataOffsets
@@ -78,5 +81,9 @@ GBufferOutput Main(PSInput input)
 
     output.worldPosDepth = float4(worldPos, depth);
 
+    float2 currNDC = input.currPos.xy / input.currPos.w;
+    float2 prevNDC = input.prevPos.xy / input.prevPos.w;
+    output.velocity = (currNDC - prevNDC) * float2(0.5f, -0.5f);
+    
     return output;
 }

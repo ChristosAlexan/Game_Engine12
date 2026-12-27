@@ -11,6 +11,13 @@
 #include "DX12_Data.h"
 #include "AnimationManager.h"
 
+static float Halton(uint32_t i, uint32_t base)
+{
+	float f = 1.0f, r = 0.0f;
+	while (i > 0) { f /= base; r += f * (i % base); i /= base; }
+	return r;
+}
+
 namespace ECS
 {
 	RenderingManager::RenderingManager()
@@ -62,6 +69,11 @@ namespace ECS
 		m_lightPassRenderTarget = std::make_unique<RenderTargetTexture>(1);
 		m_lightPassRenderTarget->Initialize(GetDX12().GetDevice(), GetDX12().GetCmdList(), GetDX12().GetCommandAllocator(), GetDX12().GetSharedSrvHeap(), GetDX12().GetDescriptorAllocator(), 
 			GetDX12().GetScreenWidth(), GetDX12().GetScreenHeight(), LightPassformats, 1);
+
+		std::vector<DXGI_FORMAT> historyPassformats = { DXGI_FORMAT::DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT::DXGI_FORMAT_R16G16B16A16_FLOAT };
+		m_taaHistoryRenderTarget = std::make_unique<RenderTargetTexture>(2);
+		m_taaHistoryRenderTarget->Initialize(GetDX12().GetDevice(), GetDX12().GetCmdList(), GetDX12().GetCommandAllocator(), GetDX12().GetSharedSrvHeap(), GetDX12().GetDescriptorAllocator(),
+			GetDX12().GetScreenWidth(), GetDX12().GetScreenHeight(), historyPassformats, 2);
 
 		// Ray traced reflections UAV texture initialization
 		m_reflectionsTexture = std::make_unique<Texture12>();
@@ -457,6 +469,8 @@ namespace ECS
 			nullptr,
 			0
 		);
+
+		m_prevViewProjMatrix = scene->GetCamera().GetViewMatrix() * scene->GetCamera().GetProjectionMatrix();
 	}
 
 	void RenderingManager::RenderBRDF()
@@ -710,7 +724,10 @@ namespace ECS
 
 		m_lightPassRenderTarget->TransitionToSRV(cmdList);
 
-		FXAA();
+		if(b_enableTAA)
+			TAA();
+		else
+			FXAA();
 	}
 
 	void RenderingManager::BuildIndirectDraws(Scene* scene, const Frustum& frustum, std::vector<IndirectCommand>& outCommands, std::vector<GBufferInstanceData>& outInstances)
@@ -723,18 +740,18 @@ namespace ECS
 
 		for (auto [entity, transformComponent, renderComponent] : group.each())
 		{
+			const DirectX::XMMATRIX prevWorld = transformComponent.hasPrevWorld ? transformComponent.prevWorldMatrix : transformComponent.worldMatrix;
+
+			transformComponent.prevWorldMatrix = transformComponent.worldMatrix;
+			transformComponent.hasPrevWorld = true;
+
 			ECS::AABB worldAABB = ComputeWorldAABB(transformComponent.aabb, transformComponent.worldMatrix);
 			if (!IsAABBInFrustum(worldAABB, frustum))
 				continue;
 
-			/*if (renderComponent.meshType == MESH_TYPE::SKELETAL_MESH)
-			{
-				RenderGbuffer(scene, entity, transformComponent, renderComponent);
-				continue;
-			}*/
-
 			GBufferInstanceData inst = {};
 			inst.worldMatrix = MatrixToFloat4x4(DirectX::XMMatrixTranspose(transformComponent.worldMatrix));
+			inst.prevWorldMatrix = MatrixToFloat4x4(DirectX::XMMatrixTranspose(prevWorld));
 			inst.meshIndex = renderComponent.meshDataIndex;
 			inst.skinnedOffset = renderComponent.skinnedVertexOffset;
 			m_perMeshInstances[renderComponent.sharedMeshID].push_back(inst);
@@ -782,9 +799,19 @@ namespace ECS
 
 		cmdList->SetGraphicsRootSignature(GetDX12().GetRasterRootSignature());
 
+		const DirectX::XMMATRIX view = scene->GetCamera().GetViewMatrix();
+		const DirectX::XMMATRIX proj = scene->GetCamera().GetProjectionMatrix();
+
+		const uint32_t i = (m_frameIndexTAA++ % 8) + 1;
+		const float jx = (Halton(i, 2) - 0.5f) * 2.0f / GetDX12().GetScreenWidth();
+		const float jy = (Halton(i, 3) - 0.5f) * 2.0f / GetDX12().GetScreenHeight();
+		const DirectX::XMMATRIX jitteredProj = proj * DirectX::XMMatrixTranslation(jx, jy, 0.0f);
+
 		CB_VS_SimpleShader vsCameraCB = {};
-		vsCameraCB.projectionMatrix = MatrixToFloat4x4(DirectX::XMMatrixTranspose(scene->GetCamera().GetProjectionMatrix()));
-		vsCameraCB.viewMatrix = MatrixToFloat4x4(DirectX::XMMatrixTranspose(scene->GetCamera().GetViewMatrix()));
+		vsCameraCB.projectionMatrix = MatrixToFloat4x4(DirectX::XMMatrixTranspose(jitteredProj));
+		vsCameraCB.viewMatrix = MatrixToFloat4x4(DirectX::XMMatrixTranspose(view));
+		vsCameraCB.viewProjNoJitterMatrix = MatrixToFloat4x4(DirectX::XMMatrixTranspose(view * proj));
+		vsCameraCB.prevViewProjMatrix = MatrixToFloat4x4(DirectX::XMMatrixTranspose(m_prevViewProjMatrix));
 
 		cmdList->SetGraphicsRootConstantBufferView(static_cast<UINT>(RootSlot::Raster::CameraVS), dynamicCB->Allocate(vsCameraCB));
 
@@ -815,7 +842,7 @@ namespace ECS
 	{
 		auto* cmdList = GetDX12().GetCmdList();
 
-		fxaaCB.invScreenSize = DirectX::XMFLOAT2(
+		postProcessCB.invScreenSize = DirectX::XMFLOAT2(
 			1.0f / static_cast<float>(GetDX12().GetScreenWidth()),
 			1.0f / static_cast<float>(GetDX12().GetScreenHeight())
 		);
@@ -852,11 +879,61 @@ namespace ECS
 		cmdList->SetGraphicsRootDescriptorTable(static_cast<UINT>(RootSlot::Raster::LightPassTexPS), m_lightPassRenderTarget->GetSrvGpuHandle(0));
 
 		if(GetDX12().dynamicCB)
-			cmdList->SetGraphicsRootConstantBufferView(static_cast<UINT>(RootSlot::Raster::FxaaParamsPS), GetDX12().dynamicCB->Allocate(fxaaCB));
+			cmdList->SetGraphicsRootConstantBufferView(static_cast<UINT>(RootSlot::Raster::PostProcessParamsPS), GetDX12().dynamicCB->Allocate(postProcessCB));
 
 		cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 		cmdList->IASetVertexBuffers(0, 0, nullptr);
 		cmdList->DrawInstanced(3, 1, 0, 0);
+	}
+
+	void RenderingManager::TAA()
+	{
+		auto* cmdList = GetDX12().GetCmdList();
+
+		const UINT width = GetDX12().GetScreenWidth();
+		const UINT height = GetDX12().GetScreenHeight();
+
+		const uint32_t writeIdx = m_taaWriteIndex;
+		const uint32_t readIdx = 1 - writeIdx;
+
+		postProcessCB.invScreenSize = DirectX::XMFLOAT2(1.0f / width, 1.0f / height);
+		postProcessCB.historyValid = m_taaHistoryValid ? 1.0f : 0.0f;
+
+		ID3D12DescriptorHeap* heaps[] = { GetDX12().GetSharedSrvHeap() };
+		cmdList->SetDescriptorHeaps(1, heaps);
+
+		CD3DX12_VIEWPORT viewport(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
+		CD3DX12_RECT scissorRect(0, 0, width, height);
+		cmdList->RSSetViewports(1, &viewport);
+		cmdList->RSSetScissorRects(1, &scissorRect);
+
+		m_taaHistoryRenderTarget->TransitionStateIndex(cmdList, writeIdx, D3D12_RESOURCE_STATE_RENDER_TARGET);
+
+		CD3DX12_CPU_DESCRIPTOR_HANDLE backbufferRTV(
+			GetDX12().GetRtvHeap()->GetCPUDescriptorHandleForHeapStart(),
+			GetDX12().frameIndex,
+			GetDX12().rtvDescriptorSize);
+
+		D3D12_CPU_DESCRIPTOR_HANDLE rtvs[2] = {backbufferRTV, m_taaHistoryRenderTarget->GetRtvHandle(writeIdx) };
+		cmdList->OMSetRenderTargets(2, rtvs, FALSE, nullptr);
+
+		cmdList->SetPipelineState(GetDX12().pipelineState_TAA.Get());
+
+		cmdList->SetGraphicsRootDescriptorTable(static_cast<UINT>(RootSlot::Raster::LightPassTexPS), m_lightPassRenderTarget->GetSrvGpuHandle(0));
+		cmdList->SetGraphicsRootDescriptorTable(static_cast<UINT>(RootSlot::Raster::TaaHistoryTexPS), m_taaHistoryRenderTarget->GetSrvGpuHandle(readIdx));
+		cmdList->SetGraphicsRootDescriptorTable(static_cast<UINT>(RootSlot::Raster::GbufferTexPS), m_gBuffer.GetGbufferRenderTargetTexture()->GetSrvGpuHandle(0));
+
+		if (GetDX12().dynamicCB)
+			cmdList->SetGraphicsRootConstantBufferView(static_cast<UINT>(RootSlot::Raster::PostProcessParamsPS), GetDX12().dynamicCB->Allocate(postProcessCB));
+
+		cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		cmdList->IASetVertexBuffers(0, 0, nullptr);
+		cmdList->DrawInstanced(3, 1, 0, 0);
+
+		m_taaHistoryRenderTarget->TransitionStateIndex(cmdList, writeIdx, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+
+		m_taaWriteIndex = readIdx;
+		m_taaHistoryValid = true;
 	}
 
 	void RenderingManager::SetGbufferRenderTarget()

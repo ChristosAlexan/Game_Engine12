@@ -65,4 +65,6 @@ private:
 	std::vector<Node*> nodes;
 	uint32_t totalNodeCount = 0;
 
+	bool m_needsTangents = false;
+
 };

@@ -20,6 +20,10 @@ public:
 	void TransitionToRTV(ID3D12GraphicsCommandList* cmdList);
 	void TransitionState(ID3D12GraphicsCommandList* cmdList, D3D12_RESOURCE_STATES nextState);
 	void TransitionToSRV(ID3D12GraphicsCommandList* cmdList);
+
+	D3D12_CPU_DESCRIPTOR_HANDLE GetRtvHandle(uint32_t index);
+	void TransitionStateIndex(ID3D12GraphicsCommandList* cmdList, uint32_t index, D3D12_RESOURCE_STATES nextState);
+
 private:
 	std::vector<std::unique_ptr<ResourceWrapper>> m_renderTextures;
 public:

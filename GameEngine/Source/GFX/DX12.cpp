@@ -601,6 +601,7 @@ void DX12::InitializeShaders()
         formats[GBUFFER_RENDER_TARGETS_FORMAT_MAPPINGS::NORMAL] = FORMAT_NORMAL;
         formats[GBUFFER_RENDER_TARGETS_FORMAT_MAPPINGS::ROUGH_METAL] = FORMAT_ROUGH_METAL;
         formats[GBUFFER_RENDER_TARGETS_FORMAT_MAPPINGS::WORLDPOS_DEPTH] = FORMAT_WORLDPOS_DEPTH;
+        formats[GBUFFER_RENDER_TARGETS_FORMAT_MAPPINGS::VELOCITY_VECTOR] = FORMAT_VELOCITY_VECTOR;
 
         psBlob = compiler.CompileShader(L"Shaders/GBufferPS.hlsl", L"Main", L"ps_6_8");
         CreatePSO(vsBlob.Get(), psBlob.Get(), pipelineState_Gbuffer, inputLayout, layoutSize, GBUFFER_TEXTURES_NUM, formats, depthStencilDesc);
@@ -629,6 +630,7 @@ void DX12::InitializeShaders()
         formats[GBUFFER_RENDER_TARGETS_FORMAT_MAPPINGS::NORMAL] = FORMAT_NORMAL;
         formats[GBUFFER_RENDER_TARGETS_FORMAT_MAPPINGS::ROUGH_METAL] = FORMAT_ROUGH_METAL;
         formats[GBUFFER_RENDER_TARGETS_FORMAT_MAPPINGS::WORLDPOS_DEPTH] = FORMAT_WORLDPOS_DEPTH;
+        formats[GBUFFER_RENDER_TARGETS_FORMAT_MAPPINGS::VELOCITY_VECTOR] = FORMAT_VELOCITY_VECTOR;
 
         psBlob = compiler.CompileShader(L"Shaders/GBufferPS.hlsl", L"Main", L"ps_6_8");
         CreatePSO(vsBlob.Get(), psBlob.Get(), pipelineState_Gbuffer, inputLayout, layoutSize, GBUFFER_TEXTURES_NUM, formats, depthStencilDesc, D3D12_CULL_MODE_BACK);
@@ -654,6 +656,7 @@ void DX12::InitializeShaders()
         formats[GBUFFER_RENDER_TARGETS_FORMAT_MAPPINGS::NORMAL] = FORMAT_NORMAL;
         formats[GBUFFER_RENDER_TARGETS_FORMAT_MAPPINGS::ROUGH_METAL] = FORMAT_ROUGH_METAL;
         formats[GBUFFER_RENDER_TARGETS_FORMAT_MAPPINGS::WORLDPOS_DEPTH] = FORMAT_WORLDPOS_DEPTH;
+        formats[GBUFFER_RENDER_TARGETS_FORMAT_MAPPINGS::VELOCITY_VECTOR] = FORMAT_VELOCITY_VECTOR;
 
         CreatePSO(vsBlob.Get(), psBlob.Get(), pipelineState_instanced_Gbuffer, inputLayout, layoutSize, GBUFFER_TEXTURES_NUM, formats, depthStencilDesc, D3D12_CULL_MODE_BACK);
     }
@@ -751,6 +754,23 @@ void DX12::InitializeShaders()
         };
         UINT layoutSize = _countof(inputLayout);
         CreatePSO(vsBlob.Get(), psBlob.Get(), pipelineState_FXAA, inputLayout, layoutSize, 1, &default_format8_UNORM, depthStencilDesc, D3D12_CULL_MODE_NONE);
+    }
+
+    {
+        DXGI_FORMAT formats[2];
+        formats[0] = FORMAT_ALBEDO;
+        formats[1] = FORMAT_ALBEDO;
+
+        depthStencilDesc.DepthEnable = FALSE;
+        auto vsBlob = compiler.CompileShader(L"Shaders/VertexShader_2D.hlsl", L"Main", L"vs_6_8");
+        auto psBlob = compiler.CompileShader(L"Shaders/TAA_Shader.hlsl", L"Main", L"ps_6_8");
+
+        D3D12_INPUT_ELEMENT_DESC inputLayout[] = {
+            { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 }
+        };
+        UINT layoutSize = _countof(inputLayout);
+        CreatePSO(vsBlob.Get(), psBlob.Get(), pipelineState_TAA, inputLayout, layoutSize, 2, formats, depthStencilDesc, D3D12_CULL_MODE_NONE);
     }
 
     {
@@ -1041,7 +1061,7 @@ void DX12::InitializeBuffers()
     srvRangeGbuffer.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, GBUFFER_TEXTURES_NUM, 0, 0); // space0
 
     CD3DX12_DESCRIPTOR_RANGE1 cubeMapRange;
-    cubeMapRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 4); // space0 cubeMap
+    cubeMapRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 6); // space0 cubeMap
 
     CD3DX12_DESCRIPTOR_RANGE1 srvRange;
     srvRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 3, 0, 1); // space1
@@ -1097,6 +1117,9 @@ void DX12::InitializeBuffers()
     CD3DX12_DESCRIPTOR_RANGE1 srvInstanceDataStructuredBuffer;
     srvInstanceDataStructuredBuffer.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0, 9); // t0 space9 instance data SRV
 
+    CD3DX12_DESCRIPTOR_RANGE1 taaHistoryRange;
+    taaHistoryRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0, 12); // t0 space12 TAA history buffer
+
     CD3DX12_ROOT_PARAMETER1 rootParams[static_cast<UINT>(RootSlot::Raster::Count)];
     // Slot 0 - 4
     rootParams[static_cast<UINT>(RootSlot::Raster::CameraVS)].InitAsConstantBufferView(0, 0, D3D12_ROOT_DESCRIPTOR_FLAG_NONE, D3D12_SHADER_VISIBILITY_VERTEX); // b0 space0
@@ -1111,14 +1134,14 @@ void DX12::InitializeBuffers()
     rootParams[static_cast<UINT>(RootSlot::Raster::CameraPS)].InitAsConstantBufferView(2, 0, D3D12_ROOT_DESCRIPTOR_FLAG_NONE, D3D12_SHADER_VISIBILITY_PIXEL);  // b2 space0
     rootParams[static_cast<UINT>(RootSlot::Raster::LightsStructuredBuffer)].InitAsDescriptorTable(1, &srvLightsStructuredBuffer, D3D12_SHADER_VISIBILITY_ALL); // t0 space2
     rootParams[static_cast<UINT>(RootSlot::Raster::CubemapPS)].InitAsDescriptorTable(1, &hdrTextRange, D3D12_SHADER_VISIBILITY_PIXEL);                          // t0 space3
-    rootParams[static_cast<UINT>(RootSlot::Raster::GbufferCubePS)].InitAsDescriptorTable(1, &cubeMapRange, D3D12_SHADER_VISIBILITY_PIXEL);                      // t4 space0
+    rootParams[static_cast<UINT>(RootSlot::Raster::GbufferCubePS)].InitAsDescriptorTable(1, &cubeMapRange, D3D12_SHADER_VISIBILITY_PIXEL);                      // t6 space0
     rootParams[static_cast<UINT>(RootSlot::Raster::PbrParamsPS)].InitAsConstantBufferView(3, 0, D3D12_ROOT_DESCRIPTOR_FLAG_NONE, D3D12_SHADER_VISIBILITY_PIXEL);   // b3 space0
     rootParams[static_cast<UINT>(RootSlot::Raster::PrefilterMap)].InitAsDescriptorTable(1, &prefilterRange, D3D12_SHADER_VISIBILITY_PIXEL);                     // t0 space4
     rootParams[static_cast<UINT>(RootSlot::Raster::IrradianceMap)].InitAsDescriptorTable(1, &irradianceRange, D3D12_SHADER_VISIBILITY_PIXEL);                   // t1 space4
     rootParams[static_cast<UINT>(RootSlot::Raster::BrdfLUT)].InitAsDescriptorTable(1, &brdfRange, D3D12_SHADER_VISIBILITY_PIXEL);                               // t2 space4
     rootParams[static_cast<UINT>(RootSlot::Raster::GlobalLightData)].InitAsConstantBufferView(4, 0, D3D12_ROOT_DESCRIPTOR_FLAG_NONE, D3D12_SHADER_VISIBILITY_PIXEL); // b4 space0
 
-    // Slot 15 - 28
+    // Slot 15 - 29
     rootParams[static_cast<UINT>(RootSlot::Raster::TlasSRV)].InitAsShaderResourceView(0, 5, D3D12_ROOT_DESCRIPTOR_FLAG_NONE, D3D12_SHADER_VISIBILITY_ALL);        // t0 space5
     rootParams[static_cast<UINT>(RootSlot::Raster::RtUAVOutput)].InitAsDescriptorTable(1, &raytracingUAVRange, D3D12_SHADER_VISIBILITY_ALL);                    // u0 space5
     rootParams[static_cast<UINT>(RootSlot::Raster::RtShadowsSRV)].InitAsDescriptorTable(1, &raytracingSrvRange, D3D12_SHADER_VISIBILITY_PIXEL);                  // t0 space6
@@ -1127,12 +1150,13 @@ void DX12::InitializeBuffers()
     rootParams[static_cast<UINT>(RootSlot::Raster::ShadowsData)].InitAsDescriptorTable(1, &srvShadowsStructuredBuffer, D3D12_SHADER_VISIBILITY_PIXEL);          // t1 space2
     rootParams[static_cast<UINT>(RootSlot::Raster::RtReflections)].InitAsDescriptorTable(1, &raytracedReflectionsLightPassSrvRange, D3D12_SHADER_VISIBILITY_PIXEL); // t4 space4
     rootParams[static_cast<UINT>(RootSlot::Raster::RtAmbientOccl)].InitAsDescriptorTable(1, &raytracedAOLightPassSrvRange, D3D12_SHADER_VISIBILITY_PIXEL);      // t5 space4
-    rootParams[static_cast<UINT>(RootSlot::Raster::FxaaParamsPS)].InitAsConstantBufferView(5, 0, D3D12_ROOT_DESCRIPTOR_FLAG_NONE, D3D12_SHADER_VISIBILITY_PIXEL);   // b5 space0
+    rootParams[static_cast<UINT>(RootSlot::Raster::PostProcessParamsPS)].InitAsConstantBufferView(5, 0, D3D12_ROOT_DESCRIPTOR_FLAG_NONE, D3D12_SHADER_VISIBILITY_PIXEL);   // b5 space0
     rootParams[static_cast<UINT>(RootSlot::Raster::LightPassTexPS)].InitAsDescriptorTable(1, &lightPassRange, D3D12_SHADER_VISIBILITY_PIXEL);                    // t5 space0
 	rootParams[static_cast<UINT>(RootSlot::Raster::InstanceDataBuffer)].InitAsDescriptorTable(1, &srvInstanceDataStructuredBuffer, D3D12_SHADER_VISIBILITY_VERTEX); // t0 space9
     rootParams[static_cast<UINT>(RootSlot::Raster::BindlessTextures)].InitAsDescriptorTable(1, &bindlessTextures, D3D12_SHADER_VISIBILITY_PIXEL);
     rootParams[static_cast<UINT>(RootSlot::Raster::MeshDataOffsets)].InitAsDescriptorTable(1, &srvMeshDataOffsetsStructuredBuffer, D3D12_SHADER_VISIBILITY_ALL);
     rootParams[static_cast<UINT>(RootSlot::Raster::IndirectDrawArgs)].InitAsConstants(1, 6, 0, D3D12_SHADER_VISIBILITY_ALL);
+    rootParams[static_cast<UINT>(RootSlot::Raster::TaaHistoryTexPS)].InitAsDescriptorTable(1, &taaHistoryRange, D3D12_SHADER_VISIBILITY_PIXEL);                    // t0 space12
 
     CD3DX12_VERSIONED_ROOT_SIGNATURE_DESC rootSigDesc;
     rootSigDesc.Init_1_1(_countof(rootParams), rootParams, 1, &samplerDesc, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT);

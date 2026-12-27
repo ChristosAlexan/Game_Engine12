@@ -237,3 +237,13 @@ void RenderTargetTexture::TransitionToSRV(ID3D12GraphicsCommandList* cmdList)
 		m_renderTextures[i]->TransitionState(cmdList, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 	}
 }
+
+D3D12_CPU_DESCRIPTOR_HANDLE RenderTargetTexture::GetRtvHandle(uint32_t index)
+{
+	return m_rtvHandles[index];
+}
+
+void RenderTargetTexture::TransitionStateIndex(ID3D12GraphicsCommandList* cmdList, uint32_t index, D3D12_RESOURCE_STATES nextState)
+{
+	m_renderTextures[index]->TransitionState(cmdList, nextState);
+}

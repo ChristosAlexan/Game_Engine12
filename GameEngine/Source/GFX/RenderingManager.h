@@ -14,6 +14,7 @@
 #include "PhysicsDebugDraw.h"
 #include "MathHelpers.h"
 
+
 class GameWindow;
 
 namespace ECS
@@ -39,10 +40,7 @@ namespace ECS
 		void RenderPbrMaps(Camera& camera);
 		void RenderGbufferIndirect(Scene* scene, const std::vector<IndirectCommand>& indirectCommands, const std::vector<GBufferInstanceData>& gbufferInstanceData);
 
-		// Frustum-culls, draws skeletal meshes immediately, and builds instanced indirect commands for the rest.
-		void BuildIndirectDraws(Scene* scene, const Frustum& frustum,   // use whatever type ExtractFrustum returns
-			std::vector<IndirectCommand>& outCommands,
-			std::vector<GBufferInstanceData>& outInstances);
+		void BuildIndirectDraws(Scene* scene, const Frustum& frustum, std::vector<IndirectCommand>& outCommands, std::vector<GBufferInstanceData>& outInstances);
 
 		void RenderBRDF();
 		void DispatchRays(Scene* scene);
@@ -51,6 +49,7 @@ namespace ECS
 		void UpdateBuffers(Scene* scene);
 		void DebugDraw(Scene* scene);
 		void FXAA();
+		void TAA();
 		void SetGbufferRenderTarget();
 		DirectX::XMFLOAT3 GetAmbientColor() const;
 		float GetExposure() const;
@@ -71,6 +70,7 @@ namespace ECS
 		std::unique_ptr<RenderTargetTexture> m_lightPassRenderTarget; // Light pass output
 		std::unique_ptr<Texture12> m_reflectionsTexture; // Ray traced reflections output
 		std::unique_ptr<Texture12> m_AOTexture; // Ray traced ambient occlusion output
+		std::unique_ptr<RenderTargetTexture> m_taaHistoryRenderTarget; // TAA history buffer
 
 		std::unique_ptr<Texture12> m_bindlessTextures;
 		std::unique_ptr<RenderTargetTexture> m_brdfMap;
@@ -101,6 +101,13 @@ namespace ECS
 		std::unique_ptr<InstanceDataHandle> m_instanceDataHandle;
 		std::unique_ptr<IndirectCommandHandle> m_indirectCommandHandle;
 
+		DirectX::XMMATRIX m_prevViewProjMatrix = DirectX::XMMatrixIdentity();
+
+		// TAA
+		uint32_t m_frameIndexTAA = 0;
+		uint32_t m_taaWriteIndex = 0;
+		bool m_taaHistoryValid = false;
+
 	public:
 		std::vector<ECS::MeshDataOffsets> m_meshDataOffsests;
 		std::unique_ptr<MeshDataOffsetsHandle> m_meshDataOffsetsHandle;
@@ -110,10 +117,12 @@ namespace ECS
 		float m_exposure;
 		float m_gamma;
 		bool m_bEnableDebugDraw = false;
+		bool b_enableTAA = true;
+
 		CubeMap m_cubeMap1, m_irradianceMap, m_prefilterMap;
 		CB_AO_Data aoData;
 
-		CB_SHADER_FXAA fxaaCB;
+		CB_SHADER_POSTPROCESS postProcessCB;
 	};
 }
 

@@ -20,6 +20,8 @@ struct PSInput
     float3 binormal : BINORMAL;
     float3 worldPos : WORLD_POSITION;
     nointerpolation uint meshDataIndex : MESHINDEX;
+    float4 currPos : CURR_POSITION;
+    float4 prevPos : PREV_POSITION;
 };
 
 struct SkinningDataOut
@@ -31,6 +33,8 @@ struct SkinningDataOut
     float3 tangent;
     float padding2;
     float3 binormal;
+    uint meshIndex;
+    float3 prevPosition;
     float padding3;
 };
 
@@ -59,6 +63,8 @@ PSInput Main(VSInput input)
         output.tangent = normalize(mul(worldMatrix, float4(input.tangent.xyz, 0.0f)));
         output.worldPos = mul(worldMatrix, float4(input.position, 1.0f));
     }
+    output.currPos = float4(0, 0, 0, 0);
+    output.prevPos = float4(0, 0, 0, 0);
     
     output.meshDataIndex = meshDataIndex;
     output.uv = input.uv;

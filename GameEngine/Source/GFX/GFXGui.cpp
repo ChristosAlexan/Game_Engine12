@@ -131,11 +131,19 @@ void GFXGui::GeneralGuiSettings(ECS::SceneManager* sceneManager, Metrics& metric
 
 	if (ImGui::TreeNode("FXAA Settings"))
 	{
-		ImGui::DragFloat("blendStrength", &scene->GetRenderingManager()->fxaaCB.blendStrength, 0.01f);
-		ImGui::DragFloat("contrastThreshold", &scene->GetRenderingManager()->fxaaCB.contrastThreshold, 0.01f);
+		ImGui::DragFloat("blendStrength", &scene->GetRenderingManager()->postProcessCB.blendStrength, 0.01f);
+		ImGui::DragFloat("contrastThreshold", &scene->GetRenderingManager()->postProcessCB.contrastThreshold, 0.01f);
 
 		ImGui::TreePop();
 	}
+	if (ImGui::TreeNode("TAA Settings"))
+	{
+		ImGui::Checkbox("Enable TAA", &scene->GetRenderingManager()->b_enableTAA);
+		ImGui::DragFloat("blendFactor", &scene->GetRenderingManager()->postProcessCB.blendFactor, 0.01f);
+
+		ImGui::TreePop();
+	}
+
 	ImGui::End();
 
 	ImGui::Begin("Models");

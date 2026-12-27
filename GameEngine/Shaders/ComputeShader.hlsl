@@ -18,6 +18,8 @@ struct SkinningDataOut
     float padding2;
     float3 binormal;
     uint meshIndex;
+    float3 prevPosition;
+    float padding3;
 };
 
 cbuffer CB_CS_Skinning : register(b0, space8)
@@ -40,6 +42,8 @@ void Main(uint3 dispatchThreadID : SV_DispatchThreadID)
     if (vertexID >= vertexCount)
         return;
     
+    const uint outIndex = outputOffset + vertexID;
+    
     float Weights[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
     Weights[0] = g_skinningData[vertexID].weights.x;
     Weights[1] = g_skinningData[vertexID].weights.y;
@@ -58,6 +62,8 @@ void Main(uint3 dispatchThreadID : SV_DispatchThreadID)
         skinnedTangent += Weights[i] * mul(skinningMatrices[g_skinningData[vertexID].indices[i]], float4(g_skinningData[vertexID].tangent.xyz, 0.0f)).xyz;
         skinnedBinormal += Weights[i] * mul(skinningMatrices[g_skinningData[vertexID].indices[i]], float4(g_skinningData[vertexID].binormal.xyz, 0.0f)).xyz;
     }
+    
+    g_skinningDataOut[outIndex].prevPosition = g_skinningDataOut[outIndex].position;
     
     g_skinningDataOut[outputOffset + dispatchThreadID.x].position = skinnedPos;
     g_skinningDataOut[outputOffset + dispatchThreadID.x].padding = 0.0f;

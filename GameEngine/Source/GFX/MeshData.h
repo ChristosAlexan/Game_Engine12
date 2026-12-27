@@ -30,6 +30,8 @@ namespace ECS
         DirectX::XMFLOAT3 tangent;
         float padding2 = 0.0f;
         DirectX::XMFLOAT3 binormal;
+        uint32_t meshIndex = 0;
+        DirectX::XMFLOAT3 prevPosition;
         float padding3 = 0.0f;
     };
 
@@ -117,6 +119,7 @@ namespace ECS
     struct GBufferInstanceData
     {
         DirectX::XMFLOAT4X4 worldMatrix;
+        DirectX::XMFLOAT4X4 prevWorldMatrix;
         uint32_t meshIndex;
         uint32_t skinnedOffset;
 		DirectX::XMFLOAT2 padding = DirectX::XMFLOAT2(0.0f, 0.0f);

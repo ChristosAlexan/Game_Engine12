@@ -36,6 +36,7 @@ Texture2D albedoTexture : register(t0, space0);
 Texture2D normalTexture : register(t1, space0);
 Texture2D roughMetalMaskTexture : register(t2, space0);
 Texture2D worldPosDepthTexture : register(t3, space0);
+Texture2D velocityVectorTexture : register(t4, space0);
 TextureCube prefilterTexture : register(t0, space4);
 TextureCube irradianceTexture : register(t1, space4);
 Texture2D brdfTexture : register(t2, space4);
@@ -69,7 +70,8 @@ float4 Main(PSInput input) : SV_TARGET
     float metalness = roughMetalMaskTexture.Sample(gSampler, input.uv).g;
     float roughness = roughMetalMaskTexture.Sample(gSampler, input.uv).r;
     float depth = worldPosDepthTexture.Sample(gSampler, input.uv).w; // w is depth
-   
+    float2 velocity = velocityVectorTexture.Sample(gSampler, input.uv).xy;
+    
     float3 V = normalize(cameraPos.xyz - worldPos.xyz);
     
     float3 F0 = float3(0.04f, 0.04f, 0.04f);

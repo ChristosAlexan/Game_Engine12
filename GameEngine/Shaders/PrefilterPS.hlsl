@@ -8,7 +8,7 @@ struct PSInput
 };
 
 const
-TextureCube cubeMapTexture : register(t4, space0);
+TextureCube cubeMapTexture : register(t6, space0);
 SamplerState gSampler : register(s0);
 
 float DistributionGGX(float3 N, float3 H, float roughness)

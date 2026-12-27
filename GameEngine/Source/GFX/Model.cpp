@@ -52,21 +52,11 @@ void GetTexCoord(const SMikkTSpaceContext* context, float uvOut[2], int face, in
 
 void SetTangentSpace(const SMikkTSpaceContext* pContext, const float tangent[3], float fSign, int face, int vert)
 {
-    MikkMeshWrapper* wrapper = static_cast<MikkMeshWrapper*>(pContext->m_pUserData);
-    int index = (*wrapper->indices)[face * 3 + vert];
+    auto* wrapper = static_cast<MikkMeshWrapper*>(pContext->m_pUserData);
+    const uint32_t index = (*wrapper->indices)[face * 3 + vert];
 
-    (*wrapper->vertices)[index].tangent = DirectX::XMFLOAT4(tangent[0], tangent[1], tangent[2], tangent[3]);
 
-    // Optional: compute binormal if needed
-    if (fSign < 0.0f)
-    {
-        const DirectX::XMFLOAT3& normal = (*wrapper->vertices)[index].normal;
-        DirectX::XMVECTOR n = DirectX::XMLoadFloat3(&normal);
-        DirectX::XMVECTOR t = DirectX::XMLoadFloat4(&(*wrapper->vertices)[index].tangent);
-        DirectX::XMVECTOR b = DirectX::XMVector3Cross(n, t);
-        b = DirectX::XMVectorScale(b, fSign);
-        DirectX::XMStoreFloat3(&(*wrapper->vertices)[index].binormal, b);
-    }
+    (*wrapper->vertices)[index].tangent = DirectX::XMFLOAT4(tangent[0], tangent[1], tangent[2], -fSign);
 }
 
 DirectX::XMMATRIX Node::getLocalMatrix()
@@ -164,8 +154,9 @@ bool Model::LoadModel(const std::string& filepath)
     SMikkTSpaceContext context = {};
     context.m_pInterface = &mikktInterface;
     context.m_pUserData = &wrapper;
-   
-    genTangSpaceDefault(&context);
+    
+    if (m_needsTangents)
+        genTangSpaceDefault(&context);
 
     LoadSkeleton(models[0]);
 
@@ -282,6 +273,10 @@ void Model::LoadNode(const tinygltf::Node& inputNode, const tinygltf::Model& inp
                     const tinygltf::BufferView& view = input.bufferViews[accessor.bufferView];
                     tangentsBuffer = reinterpret_cast<const float*>(&(input.buffers[view.buffer].data[accessor.byteOffset + view.byteOffset]));
                 }
+
+
+                if (!tangentsBuffer)
+                    m_needsTangents = true;
 
                 // Append data to model's vertex buffer
                 for (size_t vertexOffset = 0; vertexOffset < vertexCount; ++vertexOffset) {
@@ -765,7 +760,7 @@ void Model::UpdateAnimation(float deltaTime, AnimatorComponent& animData)
                 if (channel.path == "scale")
                 {
                     if (sampler.interpolation == "STEP")
-                        DirectX::XMStoreFloat4(&channel.node->rotation, sampler.outputsVec4[i]);
+                        DirectX::XMStoreFloat3(&channel.node->scale, sampler.outputsVec4[i]);
                     else
                         DirectX::XMStoreFloat3(&channel.node->scale, DirectX::XMVectorLerp(sampler.outputsVec4[i], sampler.outputsVec4[i + 1], a));
                 }
