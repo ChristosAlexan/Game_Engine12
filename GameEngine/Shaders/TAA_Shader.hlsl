@@ -1,4 +1,4 @@
-Texture2D<float4> gColorTexture : register(t5); // current lit frame
+Texture2D<float4> gColorTexture : register(t7, space0); // current lit frame
 Texture2D velocityVectorTexture : register(t4, space0);
 Texture2D<float4> gHistoryTexture : register(t0, space12); // last TAA output
 SamplerState gSampler : register(s0);
@@ -8,8 +8,8 @@ cbuffer PostProcessConstants : register(b5)
     float2 invScreenSize;
     float contrastThreshold;
     float blendStrength;
-    float blendFactor; // start with 0.1
-    float historyValid; // 0 on first frame, resize, camera cut
+    float blendFactor;
+    float historyValid;
     float2 padding;
 };
 

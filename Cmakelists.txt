@@ -242,8 +242,7 @@ endif()
 
 # Link Windows system libraries
 target_link_libraries(GameEngine PRIVATE
-    d3d12.lib
-    dxgi.lib
+	${CMAKE_SOURCE_DIR}/Libraries/Streamline/sl.interposer.lib
     d3dcompiler.lib
     kernel32.lib
     user32.lib

@@ -46,10 +46,12 @@ namespace ECS
 		void DispatchRays(Scene* scene);
 		void CalculateCompute(Scene* scene);
 		void UpdatePBR(Scene* scene);
+		void ToneMapPass(D3D12_GPU_DESCRIPTOR_HANDLE source);
 		void UpdateBuffers(Scene* scene);
 		void DebugDraw(Scene* scene);
 		void FXAA();
 		void TAA();
+		void DLAA(ID3D12GraphicsCommandList* cmdList);
 		void SetGbufferRenderTarget();
 		DirectX::XMFLOAT3 GetAmbientColor() const;
 		float GetExposure() const;
@@ -62,7 +64,6 @@ namespace ECS
 
 
 	private:
-		int m_screenWidth, m_screenHeight;
 		DX12 m_dx12;
 		GFXGui m_gui;
 		GBuffer m_gBuffer;
@@ -103,12 +104,19 @@ namespace ECS
 
 		DirectX::XMMATRIX m_prevViewProjMatrix = DirectX::XMMatrixIdentity();
 
-		// TAA
-		uint32_t m_frameIndexTAA = 0;
-		uint32_t m_taaWriteIndex = 0;
-		bool m_taaHistoryValid = false;
+
+		//DLAA
+		uint32_t m_frameIndex = 0;
+		DirectX::XMMATRIX m_dlssView;
+		DirectX::XMMATRIX m_dlssProj;
+		DirectX::XMMATRIX m_dlssPrevViewProj;
+		DirectX::XMFLOAT2 m_jitterPixels{ 0.0f, 0.0f };
+		Microsoft::WRL::ComPtr<ID3D12Resource> m_dlssOutput;
+		DescriptorAllocator::DescriptorHandle m_dlssSrv{};
 
 	public:
+		int m_screenWidth, m_screenHeight;
+	
 		std::vector<ECS::MeshDataOffsets> m_meshDataOffsests;
 		std::unique_ptr<MeshDataOffsetsHandle> m_meshDataOffsetsHandle;
 
@@ -117,12 +125,20 @@ namespace ECS
 		float m_exposure;
 		float m_gamma;
 		bool m_bEnableDebugDraw = false;
-		bool b_enableTAA = true;
 
 		CubeMap m_cubeMap1, m_irradianceMap, m_prefilterMap;
 		CB_AO_Data aoData;
 
 		CB_SHADER_POSTPROCESS postProcessCB;
+
+
+		// TAA
+		uint32_t m_frameIndexTAA = 0;
+		uint32_t m_taaWriteIndex = 0;
+		bool m_taaHistoryValid = false;
+
+		//DLAA
+		bool m_dlssHistoryValid = false;
 	};
 }
 

@@ -13,17 +13,46 @@
 #include "RenderTargetTexture.h"
 #include "RayTraceData.h"
 
+
+#include <Streamline/sl.h>
+#include <Streamline/sl_dlss.h>
+#include <Streamline/sl_dlss_d.h>
+
+enum AA_METHOD
+{
+	AA_TAA = 0,
+	AA_FXAA = 1,
+	AA_DLAA = 2
+};
+
+enum DLSS_UPSCALE_MODE
+{
+	DLAA = 0,
+	DLSS_QUALITY = 1,
+	DLSS_BALANCED = 2,
+	DLSS_PERFORMANCE = 3,
+	DLSS_ULTRA_PERFORMANCE = 4
+};
+
 class DX12
 {
 public:
 	DX12();
 	~DX12();
+	
 
 	uint32_t GetScreenWidth();
 	uint32_t GetScreenHeight();
+	uint32_t GetRenderWidth();
+	uint32_t GetRenderHeight();
+
 	Microsoft::WRL::ComPtr<ID3D12Resource> CreateRaytracingInstanceUploadBuffer(UINT64 size, const void* initData);
 	Microsoft::WRL::ComPtr<ID3D12Resource> CreateRayTracingBuffer(UINT64 size, D3D12_RESOURCE_STATES initialState);
 	void WaitForGPU(ID3D12CommandQueue* commandQueue, ID3D12Fence* fence, HANDLE fenceEvent, UINT64& fenceValue);
+
+
+
+	bool InitStreamline();
 	void Initialize(HWND hwnd, const int width, const int height);
 	void CreateDeviceAndFactory();
 	void CreateCommandObjects();
@@ -79,7 +108,7 @@ public:
 	Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsvHeap;
 	UINT frameIndex = 0;
 	UINT rtvDescriptorSize;
-	Microsoft::WRL::ComPtr<ID3D12PipelineState> pipelineState, pipelineState_2D, pipelineState_Gbuffer, pipelineState_instanced_Gbuffer, pipelineState_debug,
+	Microsoft::WRL::ComPtr<ID3D12PipelineState> pipelineState, pipelineState_2D, pipelineState_toneMap, pipelineState_Gbuffer, pipelineState_instanced_Gbuffer, pipelineState_debug,
 		pipelineState_Cubemap, pipelineState_CubemapDebug, pipelineState_IrradianceConv, pipelineState_Prefilter, pipelineState_Brdf, 
 		pipelineState_raytracingRenderTarget, pipelineState_compute, pipelineState_FXAA, pipelineState_TAA;
 
@@ -93,15 +122,24 @@ public:
 	D3D12_DISPATCH_RAYS_DESC rtShadows_dispatchDesc;
 	D3D12_DISPATCH_RAYS_DESC rtReflections_dispatchDesc;
 	D3D12_DISPATCH_RAYS_DESC rtAO_dispatchDesc;
+
+	Microsoft::WRL::ComPtr<ID3D12Resource> renderTargets[2];
+	Microsoft::WRL::ComPtr<ID3D12Resource> depthStencilBuffer;
+
+	AA_METHOD m_aaMethod = AA_METHOD::AA_DLAA;
+	DLSS_UPSCALE_MODE m_dlssUpscaleMode = DLSS_UPSCALE_MODE::DLSS_BALANCED;
+	sl::DLSSMode m_dlssMode = sl::DLSSMode::eDLAA;
+
 private:
 	uint32_t m_screenWidth, m_screenHeight;
+	uint32_t m_renderWidth, m_renderHeight;
 
 	Microsoft::WRL::ComPtr<ID3D12Device5> device;
 	Microsoft::WRL::ComPtr<ID3D12CommandQueue> commandQueue;
 	Microsoft::WRL::ComPtr<ID3D12CommandAllocator> commandAllocator;
 	Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList5> commandList;
 	Microsoft::WRL::ComPtr<IDXGISwapChain3> swapChain;
-	Microsoft::WRL::ComPtr<ID3D12Resource> renderTargets[2];
+
 
 	std::unique_ptr<DescriptorAllocator> m_descAllocator;
 	
@@ -110,7 +148,6 @@ private:
 
 
 	Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> sharedSrvHeap;
-	Microsoft::WRL::ComPtr<ID3D12Resource> depthStencilBuffer;
 	Microsoft::WRL::ComPtr<ID3D12CommandSignature> m_commandSignature;
 	CD3DX12_RESOURCE_BARRIER m_barrier;
 

@@ -147,8 +147,8 @@ float4 Main(PSInput input) : SV_TARGET
     float3 ambient = (kD * diffuse + specular) * ambientStrength;
     float3 color = ambient + Lo;
     color *= rtAO;
-    color = ReinhardToneMapping(color, exposure);
-    color = pow(color, 1.0f / gamma);
+    //color = ReinhardToneMapping(color, exposure);
+    //color = pow(color, 1.0f / gamma);
     
     return float4(color, 1.0);
 }

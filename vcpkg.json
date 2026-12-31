@@ -3,7 +3,6 @@
   "dependencies": [
     "draco",
     "jhasse-poly2tri",
-    "kubazip",
     "minizip",
     "nlohmann-json",
     "polyclipping",

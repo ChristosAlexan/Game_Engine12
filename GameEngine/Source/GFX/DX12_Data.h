@@ -14,7 +14,7 @@ namespace RootSlot
         CameraPS = 6,  // b2 space0: PS Camera parameters
         LightsStructuredBuffer = 7,  // t0 space2: Light array data table
         CubemapPS = 8,  // t0 space3: PS environment map
-        GbufferCubePS = 9,  // t6 space0: PS reflection cubemap probe
+        GbufferCubePS = 9,  // t8 space0: PS reflection cubemap probe
         PbrParamsPS = 10, // b3 space0: PS PBR parameters
         PrefilterMap = 11, // t0 space4: IBL Prefiltered environment map
         IrradianceMap = 12, // t1 space4: IBL Irradiance map
@@ -29,7 +29,7 @@ namespace RootSlot
         RtReflections = 21, // t4 space4: Raytraced reflection input view
         RtAmbientOccl = 22, // t5 space4: Raytraced AO input view
         PostProcessParamsPS = 23, // b5 space0: Post processing parameters
-        LightPassTexPS = 24, // t5 space0: Deferred shading compilation target
+        LightPassTexPS = 24, // t7 space0: Deferred shading compilation target
 		InstanceDataBuffer = 25, // t0 space9: Dynamic array of Transform per instance
         BindlessTextures = 26,  // t0 space10
         MeshDataOffsets = 27,  // t3 space11

@@ -1,4 +1,4 @@
-Texture2D<float4> gColorTexture : register(t5);
+Texture2D<float4> gColorTexture : register(t7, space0);
 SamplerState gSampler : register(s0);
 
 cbuffer PostProcessConstants : register(b5)

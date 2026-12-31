@@ -57,7 +57,7 @@ float3 CosineSampleHemisphere(float2 xi)
 void MyRaygenShader()
 {
     uint2 halfPixel = DispatchRaysIndex().xy;
-    uint2 fullPixel = halfPixel * 2;
+    uint2 fullPixel = halfPixel;
     
     float3 worldPos = worldPosDepthTexture.Load(int3(fullPixel, 0)).xyz;
     float3 normal = normalize(normalTexture.Load(int3(fullPixel, 0)).xyz);

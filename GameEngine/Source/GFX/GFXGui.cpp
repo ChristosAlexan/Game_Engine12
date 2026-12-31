@@ -129,20 +129,52 @@ void GFXGui::GeneralGuiSettings(ECS::SceneManager* sceneManager, Metrics& metric
 		ImGui::TreePop();
 	}
 
-	if (ImGui::TreeNode("FXAA Settings"))
+	if (ImGui::TreeNode("Antialiasing"))
 	{
-		ImGui::DragFloat("blendStrength", &scene->GetRenderingManager()->postProcessCB.blendStrength, 0.01f);
-		ImGui::DragFloat("contrastThreshold", &scene->GetRenderingManager()->postProcessCB.contrastThreshold, 0.01f);
+		auto* rm = scene->GetRenderingManager();
+		int method = static_cast<int>(rm->GetDX12().m_aaMethod);
 
+		bool changed = false;
+		changed |= ImGui::RadioButton("FXAA", &method, static_cast<int>(AA_METHOD::AA_FXAA));
+		ImGui::SameLine();
+		changed |= ImGui::RadioButton("TAA", &method, static_cast<int>(AA_METHOD::AA_TAA));
+		ImGui::SameLine();
+		changed |= ImGui::RadioButton("DLAA", &method, static_cast<int>(AA_METHOD::AA_DLAA));
+
+		if (changed)
+		{
+			rm->GetDX12().m_aaMethod = static_cast<AA_METHOD>(method);
+			rm->m_taaHistoryValid = false;    // don't blend in stale history
+			rm->m_dlssHistoryValid = false;
+		}
+
+		switch (scene->GetRenderingManager()->GetDX12().m_aaMethod)
+		{
+		case AA_METHOD::AA_TAA:
+			if (ImGui::TreeNode("TAA Settings"))
+			{
+				ImGui::DragFloat("blendFactor", &scene->GetRenderingManager()->postProcessCB.blendFactor, 0.01f);
+				ImGui::TreePop();
+			}
+			break;
+		case AA_METHOD::AA_FXAA:
+			if (ImGui::TreeNode("FXAA Settings"))
+			{
+				ImGui::DragFloat("blendStrength", &scene->GetRenderingManager()->postProcessCB.blendStrength, 0.01f);
+				ImGui::DragFloat("contrastThreshold", &scene->GetRenderingManager()->postProcessCB.contrastThreshold, 0.01f);
+				ImGui::TreePop();
+			}
+			break;
+		case AA_METHOD::AA_DLAA:
+			if (ImGui::TreeNode("DLAA Settings"))
+			{
+				ImGui::TreePop();
+			}
+			break;
+		}
 		ImGui::TreePop();
 	}
-	if (ImGui::TreeNode("TAA Settings"))
-	{
-		ImGui::Checkbox("Enable TAA", &scene->GetRenderingManager()->b_enableTAA);
-		ImGui::DragFloat("blendFactor", &scene->GetRenderingManager()->postProcessCB.blendFactor, 0.01f);
-
-		ImGui::TreePop();
-	}
+	
 
 	ImGui::End();
 

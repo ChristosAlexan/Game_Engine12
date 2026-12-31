@@ -11,6 +11,9 @@
 #include "DX12_Data.h"
 #include "AnimationManager.h"
 
+
+#include "GFX_MACROS.h"
+
 static float Halton(uint32_t i, uint32_t base)
 {
 	float f = 1.0f, r = 0.0f;
@@ -38,10 +41,14 @@ namespace ECS
 
 	bool RenderingManager::Initialize(GameWindow& game_window, int width, int height)
 	{
+
 		m_screenWidth = game_window.GetScreenWidth();
 		m_screenHeight = game_window.GetScreenHeight();
+	
 
-		GetDX12().Initialize(game_window.GetWindow(), game_window.GetScreenWidth(), game_window.GetScreenHeight());
+		GetDX12().Initialize(game_window.GetWindow(), m_screenWidth, m_screenHeight);
+
+
 		if (!m_gui.Initialize(game_window.GetSDLWindow(), GetDX12().GetDevice(), GetDX12().GetCommandQueue(), GetDX12().GetRtvHeap(), GetDX12().GetDescriptorAllocator()))
 		{
 			ErrorLogger::Log("Failed to initialize ImGui!");
@@ -56,7 +63,7 @@ namespace ECS
 	{
 		hdr_map1.Initialize(GetDX12().GetDevice(), GetDX12().GetCmdList(), GetDX12().GetDescriptorAllocator(), "Data/HDR/qwantani_dusk_2_puresky_2k.hdr");
 
-		m_gBuffer.Initialize(GetDX12().GetDevice(), GetDX12().GetCmdList(), GetDX12().GetCommandAllocator(), GetDX12().GetSharedSrvHeap(), GetDX12().GetDescriptorAllocator(), m_screenWidth, m_screenHeight);
+		m_gBuffer.Initialize(GetDX12().GetDevice(), GetDX12().GetCmdList(), GetDX12().GetCommandAllocator(), GetDX12().GetSharedSrvHeap(), GetDX12().GetDescriptorAllocator(), GetDX12().GetRenderWidth(), GetDX12().GetRenderHeight());
 		m_cubeMap1.Initialize(GetDX12().GetDevice(), GetDX12().GetCmdList(), GetDX12().GetCommandAllocator(), GetDX12().GetSharedSrvHeap(), GetDX12().GetDescriptorAllocator(), 512, 512);
 		m_irradianceMap.Initialize(GetDX12().GetDevice(), GetDX12().GetCmdList(), GetDX12().GetCommandAllocator(), GetDX12().GetSharedSrvHeap(), GetDX12().GetDescriptorAllocator(), 64, 64);
 		m_prefilterMap.Initialize(GetDX12().GetDevice(), GetDX12().GetCmdList(), GetDX12().GetCommandAllocator(), GetDX12().GetSharedSrvHeap(), GetDX12().GetDescriptorAllocator(), 512, 512, 5);
@@ -68,19 +75,19 @@ namespace ECS
 		std::vector<DXGI_FORMAT> LightPassformats = { DXGI_FORMAT::DXGI_FORMAT_R16G16B16A16_FLOAT };
 		m_lightPassRenderTarget = std::make_unique<RenderTargetTexture>(1);
 		m_lightPassRenderTarget->Initialize(GetDX12().GetDevice(), GetDX12().GetCmdList(), GetDX12().GetCommandAllocator(), GetDX12().GetSharedSrvHeap(), GetDX12().GetDescriptorAllocator(), 
-			GetDX12().GetScreenWidth(), GetDX12().GetScreenHeight(), LightPassformats, 1);
+			GetDX12().GetRenderWidth(), GetDX12().GetRenderHeight(), LightPassformats, 1);
 
 		std::vector<DXGI_FORMAT> historyPassformats = { DXGI_FORMAT::DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT::DXGI_FORMAT_R16G16B16A16_FLOAT };
 		m_taaHistoryRenderTarget = std::make_unique<RenderTargetTexture>(2);
 		m_taaHistoryRenderTarget->Initialize(GetDX12().GetDevice(), GetDX12().GetCmdList(), GetDX12().GetCommandAllocator(), GetDX12().GetSharedSrvHeap(), GetDX12().GetDescriptorAllocator(),
-			GetDX12().GetScreenWidth(), GetDX12().GetScreenHeight(), historyPassformats, 2);
+			GetDX12().GetRenderWidth(), GetDX12().GetRenderHeight(), historyPassformats, 2);
 
 		// Ray traced reflections UAV texture initialization
 		m_reflectionsTexture = std::make_unique<Texture12>();
 		TextureDesc textDesc;
 		textDesc.format = DXGI_FORMAT_R32G32B32A32_FLOAT;
-		textDesc.width = m_screenWidth / 2;
-		textDesc.height = m_screenHeight / 2;
+		textDesc.width = GetDX12().GetRenderWidth();
+		textDesc.height = GetDX12().GetRenderHeight();
 		textDesc.slices = 1;
 		textDesc.viewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
 		m_reflectionsTexture->CreateTextureUAV(GetDX12().GetDevice(), GetDX12().GetDescriptorAllocator(), textDesc);
@@ -89,11 +96,31 @@ namespace ECS
 		// Ray traced ambient occlusion UAV texture initialization
 		m_AOTexture = std::make_unique<Texture12>();
 		textDesc.format = DXGI_FORMAT_R32G32B32A32_FLOAT;
-		textDesc.width = m_screenWidth / 2;
-		textDesc.height = m_screenHeight / 2;
+		textDesc.width = GetDX12().GetRenderWidth();
+		textDesc.height = GetDX12().GetRenderHeight();
 		textDesc.slices = 1;
 		textDesc.viewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
 		m_AOTexture->CreateTextureUAV(GetDX12().GetDevice(), GetDX12().GetDescriptorAllocator(), textDesc);
+
+		// DLSS output
+		{
+			CD3DX12_HEAP_PROPERTIES heap(D3D12_HEAP_TYPE_DEFAULT);
+			auto desc = CD3DX12_RESOURCE_DESC::Tex2D(
+				DXGI_FORMAT_R16G16B16A16_FLOAT,
+				GetDX12().GetScreenWidth(), GetDX12().GetScreenHeight(), 1, 1);
+			desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+
+			HRESULT hr = GetDX12().GetDevice()->CreateCommittedResource(
+				&heap, D3D12_HEAP_FLAG_NONE, &desc,
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
+				IID_PPV_ARGS(&m_dlssOutput));
+			COM_ERROR_IF_FAILED(hr, "Failed to create DLSS output texture");
+
+			if (!m_dlssSrv.cpuHandle.ptr)
+				m_dlssSrv = GetDX12().GetDescriptorAllocator()->Allocate();
+
+			GetDX12().GetDevice()->CreateShaderResourceView(m_dlssOutput.Get(), nullptr, m_dlssSrv.cpuHandle);
+		}
 	}
 
 	void RenderingManager::InitializeShadowTextures(Scene* scene)
@@ -105,8 +132,8 @@ namespace ECS
 		m_shadowsTexture = scene->GetLightManager()->GetShadowsTexturePtr();
 		TextureDesc textDesc;
 		textDesc.format = DXGI_FORMAT_R16_FLOAT;
-		textDesc.width = GetDX12().GetScreenWidth();
-		textDesc.height = GetDX12().GetScreenHeight();
+		textDesc.width = GetDX12().GetRenderWidth();
+		textDesc.height = GetDX12().GetRenderHeight();
 		textDesc.slices = (UINT16)totalLights;
 		textDesc.viewDimension = D3D12_UAV_DIMENSION_TEXTURE2DARRAY;
 		m_shadowsTexture->CreateTextureUAV(GetDX12().GetDevice(), GetDX12().GetDescriptorAllocator(), textDesc);
@@ -331,9 +358,9 @@ namespace ECS
 
 	void RenderingManager::CreateSBTs(Scene* scene)
 	{
-		GetDX12().CreateSBT(GetDX12().rtReflections_dispatchDesc, 1, GetDX12().GetRayTracedReflectionsResources(), GetDX12().GetScreenWidth() / 2, GetDX12().GetScreenHeight() / 2);
-		GetDX12().CreateSBT(GetDX12().rtAO_dispatchDesc, 1, GetDX12().GetRayTracedAOResources(), GetDX12().GetScreenWidth() / 2, GetDX12().GetScreenHeight() / 2);
-		GetDX12().CreateSBT(GetDX12().rtShadows_dispatchDesc, 1, GetDX12().GetRayTracedShadowsResources(), GetDX12().GetScreenWidth(), GetDX12().GetScreenHeight());
+		GetDX12().CreateSBT(GetDX12().rtReflections_dispatchDesc, 1, GetDX12().GetRayTracedReflectionsResources(), GetDX12().GetRenderWidth(), GetDX12().GetRenderHeight());
+		GetDX12().CreateSBT(GetDX12().rtAO_dispatchDesc, 1, GetDX12().GetRayTracedAOResources(), GetDX12().GetRenderWidth(), GetDX12().GetRenderHeight());
+		GetDX12().CreateSBT(GetDX12().rtShadows_dispatchDesc, 1, GetDX12().GetRayTracedShadowsResources(), GetDX12().GetRenderWidth(), GetDX12().GetRenderHeight());
 	}
 
 	void RenderingManager::BuildTLAS(Scene* scene)
@@ -460,6 +487,11 @@ namespace ECS
 		cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 		cmdList->IASetVertexBuffers(0, 1, assetManager->globalVertexBuffer.GetBufferViewPtr());
 		cmdList->IASetIndexBuffer(assetManager->globalIndexBuffer.GetBufferViewPtr());
+
+		CD3DX12_VIEWPORT vp(0.0f, 0.0f, (float)GetDX12().GetRenderWidth(), (float)GetDX12().GetRenderHeight());
+		CD3DX12_RECT sc(0, 0, GetDX12().GetRenderWidth(), GetDX12().GetRenderHeight());
+		cmdList->RSSetViewports(1, &vp);
+		cmdList->RSSetScissorRects(1, &sc);
 
 		cmdList->ExecuteIndirect(
 			GetDX12().GetCommandSignature(),
@@ -657,7 +689,7 @@ namespace ECS
 		cb_ps_pbr.exposureGamma = DirectX::XMFLOAT4(GetExposure(), GetGamma(), 0.0f, 0.0f);
 
 		psCameraCB.cameraPos = scene->GetCamera().pos;
-		psCameraCB.screenSize = DirectX::XMFLOAT2(static_cast<float>(GetDX12().GetScreenWidth()), static_cast<float>(GetDX12().GetScreenHeight()));
+		psCameraCB.screenSize = DirectX::XMFLOAT2(static_cast<float>(GetDX12().GetRenderWidth()), static_cast<float>(GetDX12().GetRenderHeight()));
 		psCameraCB.padding1 = 0.0f;
 		psCameraCB.padding2 = 0.0f;
 
@@ -710,10 +742,10 @@ namespace ECS
 
 		D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = GetDX12().dsvHeap->GetCPUDescriptorHandleForHeapStart();
 
-		cmdList->OMSetRenderTargets(1, &m_lightPassRenderTarget->m_rtvHandles[0], FALSE, &dsvHandle);
+		cmdList->OMSetRenderTargets(1, &m_lightPassRenderTarget->m_rtvHandles[0], FALSE, nullptr);
 		float clearColor[] = { 0.0f, 0.0f, 0.0f, 1.0f };
 		cmdList->ClearRenderTargetView(m_lightPassRenderTarget->m_rtvHandles[0], clearColor, 0, nullptr);
-		cmdList->ClearDepthStencilView(dsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+		//cmdList->ClearDepthStencilView(dsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
 
 		cmdList->SetPipelineState(GetDX12().pipelineState_2D.Get());
 		cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -724,10 +756,19 @@ namespace ECS
 
 		m_lightPassRenderTarget->TransitionToSRV(cmdList);
 
-		if(b_enableTAA)
+
+		switch (GetDX12().m_aaMethod)
+		{
+		case AA_METHOD::AA_TAA:
 			TAA();
-		else
+			break;
+		case AA_METHOD::AA_DLAA:
+			DLAA(cmdList);
+			break;
+		case AA_METHOD::AA_FXAA:
 			FXAA();
+			break;
+		}
 	}
 
 	void RenderingManager::BuildIndirectDraws(Scene* scene, const Frustum& frustum, std::vector<IndirectCommand>& outCommands, std::vector<GBufferInstanceData>& outInstances)
@@ -792,6 +833,42 @@ namespace ECS
 		RenderLightPass(scene);
 	}
 
+	void RenderingManager::ToneMapPass(D3D12_GPU_DESCRIPTOR_HANDLE source)
+	{
+		auto* cmdList = GetDX12().GetCmdList();
+		const UINT width = GetDX12().GetScreenWidth();
+		const UINT height = GetDX12().GetScreenHeight();
+
+		ID3D12DescriptorHeap* heaps[] = { GetDX12().GetSharedSrvHeap() };
+		cmdList->SetDescriptorHeaps(1, heaps);
+		cmdList->SetGraphicsRootSignature(GetDX12().GetRasterRootSignature());
+		cmdList->SetPipelineState(GetDX12().pipelineState_toneMap.Get());
+
+		CD3DX12_VIEWPORT viewport(0.0f, 0.0f, (float)width, (float)height);
+		CD3DX12_RECT scissorRect(0, 0, width, height);
+		cmdList->RSSetViewports(1, &viewport);
+		cmdList->RSSetScissorRects(1, &scissorRect);
+
+		CD3DX12_CPU_DESCRIPTOR_HANDLE rtv(GetDX12().GetRtvHeap()->GetCPUDescriptorHandleForHeapStart(),
+			GetDX12().frameIndex, GetDX12().rtvDescriptorSize);
+		cmdList->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+
+		struct { float exposure, gamma; } params{ GetExposure(), GetGamma() };
+
+		CB_PS_PBR cb_ps_pbr = {};
+		cb_ps_pbr.mip_roughness = 0.0f;
+		cb_ps_pbr.ambientColor = GetAmbientColor();
+		cb_ps_pbr.exposureGamma = DirectX::XMFLOAT4(GetExposure(), GetGamma(), 0.0f, 0.0f);
+
+
+		cmdList->SetGraphicsRootDescriptorTable(static_cast<UINT>(RootSlot::Raster::LightPassTexPS), source);
+		cmdList->SetGraphicsRootConstantBufferView(static_cast<UINT>(RootSlot::Raster::PbrParamsPS),GetDX12().dynamicCB->Allocate(cb_ps_pbr));
+
+		cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		cmdList->IASetVertexBuffers(0, 0, nullptr);
+		cmdList->DrawInstanced(3, 1, 0, 0);
+	}
+
 	void RenderingManager::UpdateBuffers(Scene* scene)
 	{
 		auto* cmdList = GetDX12().GetCmdList();
@@ -802,10 +879,22 @@ namespace ECS
 		const DirectX::XMMATRIX view = scene->GetCamera().GetViewMatrix();
 		const DirectX::XMMATRIX proj = scene->GetCamera().GetProjectionMatrix();
 
-		const uint32_t i = (m_frameIndexTAA++ % 8) + 1;
-		const float jx = (Halton(i, 2) - 0.5f) * 2.0f / GetDX12().GetScreenWidth();
-		const float jy = (Halton(i, 3) - 0.5f) * 2.0f / GetDX12().GetScreenHeight();
+
+		const float scale = float(GetDX12().GetScreenWidth()) / float(GetDX12().GetRenderWidth());
+		const uint32_t phases = static_cast<uint32_t>(8.0f * scale * scale + 0.5f);
+		const uint32_t i = (m_frameIndexTAA++ % phases) + 1;
+		const float px = Halton(i, 2) - 0.5f;
+		const float py = Halton(i, 3) - 0.5f;
+		const float jx = px * 2.0f / GetDX12().GetRenderWidth();
+		const float jy = py * 2.0f / GetDX12().GetRenderHeight();
 		const DirectX::XMMATRIX jitteredProj = proj * DirectX::XMMatrixTranslation(jx, jy, 0.0f);
+
+		// For DLAA
+		m_frameIndex++;
+		m_dlssView = view;
+		m_dlssProj = proj;
+		m_dlssPrevViewProj = m_prevViewProjMatrix;
+		m_jitterPixels = { px, -py };
 
 		CB_VS_SimpleShader vsCameraCB = {};
 		vsCameraCB.projectionMatrix = MatrixToFloat4x4(DirectX::XMMatrixTranspose(jitteredProj));
@@ -934,6 +1023,120 @@ namespace ECS
 
 		m_taaWriteIndex = readIdx;
 		m_taaHistoryValid = true;
+	}
+
+	void RenderingManager::DLAA(ID3D12GraphicsCommandList* cmdList)
+	{
+		using namespace DirectX;
+
+		ID3D12Resource* sceneColor = m_lightPassRenderTarget->GetRenderTextureSource(0);
+		ID3D12Resource* velocity = m_gBuffer.GetGbufferRenderTargetTexture()->GetRenderTextureSource(VELOCITY_VECTOR);
+		ID3D12Resource* depthBuffer = GetDX12().depthStencilBuffer.Get();
+
+		if (!sceneColor || !velocity || !depthBuffer || !m_dlssOutput)
+		{
+			OutputDebugStringA("DLAA: missing texture\n");
+			return;
+		}
+
+		const UINT width = GetDX12().GetScreenWidth();
+		const UINT height = GetDX12().GetScreenHeight();
+		sl::ViewportHandle viewport{ 0 };
+
+		sl::FrameToken* frameToken = nullptr;
+		slGetNewFrameToken(frameToken, &m_frameIndex);
+
+		sl::DLSSOptions opt{};
+		opt.mode = GetDX12().m_dlssMode;
+		opt.outputWidth = width;
+		opt.outputHeight = height;
+		opt.colorBuffersHDR = sl::Boolean::eTrue;
+		opt.useAutoExposure = sl::Boolean::eTrue;
+		slDLSSSetOptions(viewport, opt);
+
+		auto store = [](sl::float4x4& dst, FXMMATRIX m) {
+			XMStoreFloat4x4(reinterpret_cast<XMFLOAT4X4*>(&dst), m);
+			};
+		XMMATRIX viewProj = m_dlssView * m_dlssProj;
+		XMMATRIX clipToPrev = XMMatrixInverse(nullptr, viewProj) * m_dlssPrevViewProj;
+		XMFLOAT4X4 cam, p;
+		XMStoreFloat4x4(&cam, XMMatrixInverse(nullptr, m_dlssView));
+		XMStoreFloat4x4(&p, m_dlssProj);
+
+		sl::Constants consts{};
+		store(consts.cameraViewToClip, m_dlssProj);
+		store(consts.clipToCameraView, XMMatrixInverse(nullptr, m_dlssProj));
+		store(consts.clipToLensClip, XMMatrixIdentity());
+		store(consts.clipToPrevClip, clipToPrev);
+		store(consts.prevClipToClip, XMMatrixInverse(nullptr, clipToPrev));
+		consts.jitterOffset = { m_jitterPixels.x, m_jitterPixels.y };
+		consts.mvecScale = { -1.0f, -1.0f };
+		consts.cameraPinholeOffset = { 0.0f, 0.0f };
+		consts.cameraRight = { cam._11, cam._12, cam._13 };
+		consts.cameraUp = { cam._21, cam._22, cam._23 };
+		consts.cameraFwd = { cam._31, cam._32, cam._33 };
+		consts.cameraPos = { cam._41, cam._42, cam._43 };
+		consts.cameraNear = -p._43 / p._33;
+		consts.cameraFar = p._33 * consts.cameraNear / (p._33 - 1.0f);
+		consts.cameraFOV = 2.0f * atanf(1.0f / p._22);
+		consts.cameraAspectRatio = float(width) / float(height);
+		consts.depthInverted = sl::Boolean::eFalse;
+		consts.cameraMotionIncluded = sl::Boolean::eTrue;
+		consts.motionVectors3D = sl::Boolean::eFalse;
+		consts.reset = m_dlssHistoryValid ? sl::Boolean::eFalse : sl::Boolean::eTrue;
+		slSetConstants(consts, *frameToken, viewport);
+
+		const auto nonPixel = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+		const auto gbufferState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | nonPixel;
+
+		m_lightPassRenderTarget->TransitionStateIndex(cmdList, 0, nonPixel);
+		auto depthToSrv = CD3DX12_RESOURCE_BARRIER::Transition(depthBuffer,
+			D3D12_RESOURCE_STATE_DEPTH_WRITE, nonPixel);
+		cmdList->ResourceBarrier(1, &depthToSrv);
+
+		sl::Resource color(sl::ResourceType::eTex2d, sceneColor, nonPixel);
+		sl::Resource depth(sl::ResourceType::eTex2d, depthBuffer, nonPixel);
+		sl::Resource mvec(sl::ResourceType::eTex2d, velocity, gbufferState);
+		sl::Resource output(sl::ResourceType::eTex2d, m_dlssOutput.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+
+		const auto life = sl::ResourceLifecycle::eValidUntilPresent;
+		sl::ResourceTag tags[] = {
+			{ &color,  sl::kBufferTypeScalingInputColor,  life },
+			{ &depth,  sl::kBufferTypeDepth,              life },
+			{ &mvec,   sl::kBufferTypeMotionVectors,      life },
+			{ &output, sl::kBufferTypeScalingOutputColor, life },
+		};
+		slSetTagForFrame(*frameToken, viewport, tags, 4, cmdList);
+
+		const sl::BaseStructure* inputs[] = { &viewport };
+		const sl::Result res = slEvaluateFeature(sl::kFeatureDLSS, *frameToken, inputs, 1, cmdList);
+
+		auto depthBack = CD3DX12_RESOURCE_BARRIER::Transition(depthBuffer,
+			nonPixel, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+		cmdList->ResourceBarrier(1, &depthBack);
+
+		if (res != sl::Result::eOk)
+		{
+			OutputDebugStringA("DLSS evaluate failed\n");
+
+			ID3D12DescriptorHeap* heaps[] = { GetDX12().GetSharedSrvHeap() };
+			cmdList->SetDescriptorHeaps(1, heaps);
+			CD3DX12_CPU_DESCRIPTOR_HANDLE rtv(GetDX12().GetRtvHeap()->GetCPUDescriptorHandleForHeapStart(),
+				GetDX12().frameIndex, GetDX12().rtvDescriptorSize);
+			cmdList->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+			return;
+		}
+		m_dlssHistoryValid = true;
+
+		auto toSrv = CD3DX12_RESOURCE_BARRIER::Transition(m_dlssOutput.Get(),
+			D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+		cmdList->ResourceBarrier(1, &toSrv);
+
+		ToneMapPass(m_dlssSrv.gpuHandle);   // draws to the back buffer
+
+		auto toUav = CD3DX12_RESOURCE_BARRIER::Transition(m_dlssOutput.Get(),
+			D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+		cmdList->ResourceBarrier(1, &toUav);
 	}
 
 	void RenderingManager::SetGbufferRenderTarget()
