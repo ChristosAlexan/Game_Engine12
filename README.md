@@ -38,17 +38,19 @@ The engine’s purpose is to serve as a platform for exploring **graphics progra
 ## Showcase
 
 
-https://github.com/user-attachments/assets/594bed25-847d-4d6b-9798-8e68b22c6c61
+
+https://github.com/user-attachments/assets/b0e6a18f-8b43-4356-986e-035beb5a2fb6
 
 
 
 
 
-https://github.com/user-attachments/assets/6e91a4ea-0161-452a-8148-3c3259c7cda5
+https://github.com/user-attachments/assets/d5d39510-d08e-4ac9-bf8c-2f65f75e6710
 
 
+<img width="1335" height="1079" alt="Screenshot 2027-01-01 182827" src="https://github.com/user-attachments/assets/87b6ad03-fff7-405d-b64a-2c6ac4039ddc" />
 
-<img width="1390" height="960" alt="Screenshot 2026-05-23 181026" src="https://github.com/user-attachments/assets/62392d37-6bdc-4716-bb03-6a18334686d8" />
+
 
 ## Ray-tracing (reflections, ambient occlusion, shadows)
 <img width="40%" alt="rt_reflections" src="https://github.com/user-attachments/assets/be3a1b4c-2921-403e-aa74-7e8132e3f9e4" /><img width="40%" alt="rt_ao" src="https://github.com/user-attachments/assets/bda24f88-d2f0-4978-b790-6202fd30f868" /><img width="40%" alt="rt_shadows" src="https://github.com/user-attachments/assets/c0fcf9fd-72c0-4021-8066-f2b6830d771b" />
