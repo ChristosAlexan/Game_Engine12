@@ -570,6 +570,8 @@ namespace ECS
 
 	void RenderingManager::RayTracedShadows(Scene* scene)
 	{
+		shadowsData.frameIndex = m_frameIndex;
+
 		CB_SHADER_LIGHTS lights_data = {};
 
 		auto* cmdList = GetDX12().GetCmdList();
@@ -594,6 +596,7 @@ namespace ECS
 		if (dynamicCB)
 		{
 			cmdList->SetComputeRootConstantBufferView(static_cast<UINT>(RootSlot::RayTracing::GlobalLightData), dynamicCB->Allocate(lights_data));
+			cmdList->SetComputeRootConstantBufferView(static_cast<UINT>(RootSlot::RayTracing::RtShadowsParams), dynamicCB->Allocate(shadowsData));
 		}
 
 		GetDX12().DispatchRaytracing(GetDX12().rtShadows_dispatchDesc);

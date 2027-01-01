@@ -12,6 +12,14 @@ struct Attributes
     float2 barycentric;
 };
 
+cbuffer CB_Shadows_Data : register(b7, space1)
+{
+    uint frameIndex;
+    uint shadowSamples;
+    float pointSpotLightRadius;
+    float directionalAngularRadius;
+};
+
 Texture2D albedoTexture : register(t0, space0);
 Texture2D normalTexture : register(t1, space0);
 Texture2D roughMetalMaskTexture : register(t2, space0);
@@ -20,11 +28,18 @@ RWTexture2DArray<float> gShadowOutput : register(u0, space5);
 RaytracingAccelerationStructure SceneBVH : register(t0, space6);
 StructuredBuffer<GPULight> g_Lights : register(t0, space2);
 
-float Hash12(float2 p)
+
+uint PCG(uint v)
 {
-    float3 p3 = frac(float3(p.xyx) * 0.1031f);
-    p3 += dot(p3, p3.yzx + 33.33f);
-    return frac((p3.x + p3.y) * p3.z);
+    uint state = v * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+float Rand(inout uint rng)
+{
+    rng = PCG(rng);
+    return float(rng >> 8) / 16777216.0f;
 }
 
 void BuildONB(float3 n, out float3 t, out float3 b)
@@ -50,12 +65,7 @@ void MyRaygenShader()
     
     float3 worldPos = worldPosDepthTexture.Load(int3(fullPixel, 0)).xyz;
     float3 normal = normalize(normalTexture.Load(int3(fullPixel, 0)).xyz);
-
-    // TODO: Make these configurable
-    const uint ShadowSamples = 4;
-    const float PointSpotLightRadius = 0.01f;
-    const float DirectionalAngularRadius = 0.001f;
-
+    
     for (uint i = 0; i < totalLights; ++i)
     {
         float3 lightDir = g_Lights[i].position - worldPos;
@@ -110,10 +120,11 @@ void MyRaygenShader()
 
         float shadowAccum = 0.0f;
 
-        for (uint s = 0; s < ShadowSamples; ++s)
+        for (uint s = 0; s < shadowSamples; ++s)
         {
-            float rnd0 = Hash12(float2(launchIndex) + float(s) * 23.17f + float(i) * 11.31f);
-            float rnd1 = Hash12(float2(launchIndex.yx) + float(s) * 91.73f + float(i) * 7.77f);
+            uint rng = PCG(launchIndex.x + PCG(launchIndex.y + PCG(frameIndex + PCG(i * 31u + s))));
+            float rnd0 = Rand(rng);
+            float rnd1 = Rand(rng);
             
             float2 disk = RandomDisk(float2(rnd0, rnd1));
 
@@ -127,13 +138,13 @@ void MyRaygenShader()
             if (g_Lights[i].lighType == 0) // Directional light
             {
 
-                sampleDir = normalize(lightDir + tangent * disk.x * DirectionalAngularRadius + bitangent * disk.y * DirectionalAngularRadius);
+                sampleDir = normalize(lightDir + tangent * disk.x * directionalAngularRadius + bitangent * disk.y * directionalAngularRadius);
 
                 sampleDistance = lightDistance;
             }
             else // Spot or point light
             {
-                float3 sampledLightPos = g_Lights[i].position.xyz + tangent * disk.x * PointSpotLightRadius +  bitangent * disk.y * PointSpotLightRadius;
+                float3 sampledLightPos = g_Lights[i].position.xyz + tangent * disk.x * pointSpotLightRadius +  bitangent * disk.y * pointSpotLightRadius;
 
                 float3 toSample = sampledLightPos - worldPos;
                 sampleDistance = length(toSample);
@@ -163,7 +174,7 @@ void MyRaygenShader()
             shadowAccum += rayPayload.color.r;
         }
 
-        float shadowFactor = shadowAccum / float(ShadowSamples);
+        float shadowFactor = shadowAccum / float(shadowSamples);
         gShadowOutput[uint3(launchIndex, i)] = shadowFactor;
     }
 }

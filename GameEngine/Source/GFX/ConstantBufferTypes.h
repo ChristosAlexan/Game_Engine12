@@ -109,3 +109,11 @@ struct CB_Reflections_Data
 	uint32_t padding3 = 0;
 };
 
+struct CB_Shadows_Data
+{
+	uint32_t frameIndex = 0;
+	uint32_t shadowSamples = 1;
+	float pointSpotLightRadius = 0.025f;
+	float directionalAngularRadius = 0.01f;
+};
+

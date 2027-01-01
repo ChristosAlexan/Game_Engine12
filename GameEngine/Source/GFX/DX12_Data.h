@@ -53,7 +53,8 @@ namespace RootSlot
         RtReflectionParams = 10, // b6 space1
         RtAoParams = 11, // b5 space1
 		HitDistanceUAV = 12, // u1 space5
-        Count = 13
+        RtShadowsParams = 13, // b7 space1
+        Count = 14
     };
 
     enum class Compute : UINT

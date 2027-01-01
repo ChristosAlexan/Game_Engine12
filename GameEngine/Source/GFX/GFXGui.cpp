@@ -128,6 +128,18 @@ void GFXGui::GeneralGuiSettings(ECS::SceneManager* sceneManager, Metrics& metric
 
 		ImGui::TreePop();
 	}
+	if (ImGui::TreeNode("Shadows Settings"))
+	{
+		ImGui::DragFloat("PointSpotLightRadius", &scene->GetRenderingManager()->shadowsData.pointSpotLightRadius, 0.001f);
+		ImGui::DragFloat("DirectionalAngularRadius", &scene->GetRenderingManager()->shadowsData.directionalAngularRadius, 0.001f);
+		uint32_t& shadowSamples = scene->GetRenderingManager()->shadowsData.shadowSamples;
+		const uint32_t minSamples = 1;
+		const uint32_t maxSamples = 500;
+
+		ImGui::DragScalar("ShadowSamples", ImGuiDataType_U32, &shadowSamples, 1.0f, &minSamples, &maxSamples);
+
+		ImGui::TreePop();
+	}
 
 	if (ImGui::TreeNode("Antialiasing"))
 	{

@@ -177,7 +177,7 @@ uint32_t DX12::GetRenderHeight()
 // NVIDIA Streamline initialization pipeline
 bool DX12::InitStreamline()
 {
-    m_dlssUpscaleMode = DLSS_UPSCALE_MODE::DLSS_BALANCED;
+    m_dlssUpscaleMode = DLSS_UPSCALE_MODE::DLSS_QUALITY;
     static const sl::Feature features[] = { sl::kFeatureDLSS, sl::kFeatureDLSS_RR };
 
     sl::Preferences pref{};
@@ -1294,6 +1294,7 @@ void DX12::InitializeBuffers()
     globalRaytracingRootParams[static_cast<UINT>(RootSlot::RayTracing::RtReflectionParams)].InitAsConstantBufferView(6, 1, D3D12_ROOT_DESCRIPTOR_FLAG_NONE, D3D12_SHADER_VISIBILITY_ALL);
     globalRaytracingRootParams[static_cast<UINT>(RootSlot::RayTracing::RtAoParams)].InitAsConstantBufferView(5, 1, D3D12_ROOT_DESCRIPTOR_FLAG_NONE, D3D12_SHADER_VISIBILITY_ALL);
     globalRaytracingRootParams[static_cast<UINT>(RootSlot::RayTracing::HitDistanceUAV)].InitAsDescriptorTable(1, &hitDistanceUAVRange, D3D12_SHADER_VISIBILITY_ALL);
+    globalRaytracingRootParams[static_cast<UINT>(RootSlot::RayTracing::RtShadowsParams)].InitAsConstantBufferView(7, 1, D3D12_ROOT_DESCRIPTOR_FLAG_NONE, D3D12_SHADER_VISIBILITY_ALL);
 
     CD3DX12_VERSIONED_ROOT_SIGNATURE_DESC globalRaytracingRootSigDesc;
     globalRaytracingRootSigDesc.Init_1_1(_countof(globalRaytracingRootParams), globalRaytracingRootParams, 1, &samplerDesc, D3D12_ROOT_SIGNATURE_FLAG_NONE);

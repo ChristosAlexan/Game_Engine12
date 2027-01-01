@@ -132,6 +132,7 @@ namespace ECS
 		CubeMap m_cubeMap1, m_irradianceMap, m_prefilterMap;
 		CB_AO_Data aoData;
 		CB_Reflections_Data reflectionsData;
+		CB_Shadows_Data shadowsData;
 
 		CB_SHADER_POSTPROCESS postProcessCB;
 

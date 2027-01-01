@@ -93,24 +93,24 @@ float3 SampleGGXHalfVector(float2 xi, float3 N, float roughness)
 [shader("raygeneration")]
 void MyRaygenShader()
 {
-    uint2 pixel = DispatchRaysIndex().xy;
+    uint2 launchIndex = DispatchRaysIndex().xy;
 
-    float roughness = roughMetalMaskTexture.Load(int3(pixel, 0)).r;
-    float3 rawNormal = normalTexture.Load(int3(pixel, 0)).xyz;
+    float roughness = roughMetalMaskTexture.Load(int3(launchIndex, 0)).r;
+    float3 rawNormal = normalTexture.Load(int3(launchIndex, 0)).xyz;
     
     if (roughness > 0.9f || dot(rawNormal, rawNormal) < 0.01f)
     {
-        gReflectionOutput[pixel] = float4(0.0f, 0.0f, 0.0f, 0.0f);
-        gHitDistance[pixel] = 0.0f;
+        gReflectionOutput[launchIndex] = float4(0.0f, 0.0f, 0.0f, 0.0f);
+        gHitDistance[launchIndex] = 0.0f;
         return;
     }
 
-    float3 worldPos = worldPosDepthTexture.Load(int3(pixel, 0)).xyz;
+    float3 worldPos = worldPosDepthTexture.Load(int3(launchIndex, 0)).xyz;
     float3 normal = normalize(rawNormal);
     float3 V = normalize(cameraPos - worldPos);
 
     // new random numbers every frame
-    uint seed = pixel.x + pixel.y * DispatchRaysDimensions().x;
+    uint seed = launchIndex.x + launchIndex.y * DispatchRaysDimensions().x;
     RandFloat(seed);
     seed += frameIndex * 1973u;
     float2 xi;
@@ -134,8 +134,8 @@ void MyRaygenShader()
 
     TraceRay(SceneBVH, RAY_FLAG_NONE, ~0, 0, 1, 0, ray, rayPayload);
 
-    gReflectionOutput[pixel] = rayPayload.color;
-    gHitDistance[pixel] = rayPayload.hitT;
+    gReflectionOutput[launchIndex] = rayPayload.color;
+    gHitDistance[launchIndex] = rayPayload.hitT;
 }
 
 [shader("closesthit")]
