@@ -139,7 +139,7 @@ void GFXGui::GeneralGuiSettings(ECS::SceneManager* sceneManager, Metrics& metric
 		ImGui::SameLine();
 		changed |= ImGui::RadioButton("TAA", &method, static_cast<int>(AA_METHOD::AA_TAA));
 		ImGui::SameLine();
-		changed |= ImGui::RadioButton("DLAA", &method, static_cast<int>(AA_METHOD::AA_DLAA));
+		changed |= ImGui::RadioButton("DLSS", &method, static_cast<int>(AA_METHOD::AA_DLSS));
 
 		if (changed)
 		{
@@ -165,8 +165,8 @@ void GFXGui::GeneralGuiSettings(ECS::SceneManager* sceneManager, Metrics& metric
 				ImGui::TreePop();
 			}
 			break;
-		case AA_METHOD::AA_DLAA:
-			if (ImGui::TreeNode("DLAA Settings"))
+		case AA_METHOD::AA_DLSS:
+			if (ImGui::TreeNode("DLSS Settings"))
 			{
 				ImGui::TreePop();
 			}

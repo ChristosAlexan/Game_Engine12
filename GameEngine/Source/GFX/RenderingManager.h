@@ -51,7 +51,8 @@ namespace ECS
 		void DebugDraw(Scene* scene);
 		void FXAA();
 		void TAA();
-		void DLAA(ID3D12GraphicsCommandList* cmdList);
+		void DLSS(ID3D12GraphicsCommandList* cmdList);
+		void DLSS_RR(ID3D12GraphicsCommandList* cmdList);
 		void SetGbufferRenderTarget();
 		DirectX::XMFLOAT3 GetAmbientColor() const;
 		float GetExposure() const;
@@ -70,7 +71,9 @@ namespace ECS
 		Texture12* m_shadowsTexture = nullptr; // Ray traced shadows output
 		std::unique_ptr<RenderTargetTexture> m_lightPassRenderTarget; // Light pass output
 		std::unique_ptr<Texture12> m_reflectionsTexture; // Ray traced reflections output
+		std::unique_ptr<Texture12> m_hitDistanceTexture; // Ray traced hit distance output
 		std::unique_ptr<Texture12> m_AOTexture; // Ray traced ambient occlusion output
+		std::unique_ptr<Texture12> m_dlssTexture; // DLSS output
 		std::unique_ptr<RenderTargetTexture> m_taaHistoryRenderTarget; // TAA history buffer
 
 		std::unique_ptr<Texture12> m_bindlessTextures;
@@ -128,6 +131,7 @@ namespace ECS
 
 		CubeMap m_cubeMap1, m_irradianceMap, m_prefilterMap;
 		CB_AO_Data aoData;
+		CB_Reflections_Data reflectionsData;
 
 		CB_SHADER_POSTPROCESS postProcessCB;
 

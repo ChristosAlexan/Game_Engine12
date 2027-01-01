@@ -18,6 +18,9 @@ cbuffer AOConstants : register(b5, space1)
     float NormalBias;
     uint OutputSlice;
     int SampleCount;
+    uint frameIndex;
+    uint padding1;
+    uint padding2;
 };
 
 Texture2D albedoTexture : register(t0, space0);
@@ -41,44 +44,62 @@ void BuildONB(float3 n, out float3 t, out float3 b)
     b = cross(n, t);
 }
 
-float3 CosineSampleHemisphere(float2 xi)
+uint Rand(inout uint state)
 {
-    float r = sqrt(xi.x);
-    float phi = 6.28318530718f * xi.y;
+    state = state * 747796405u + 2891336453u;
+    uint w = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (w >> 22u) ^ w;
+}
 
-    float x = r * cos(phi);
-    float y = r * sin(phi);
-    float z = sqrt(max(0.0f, 1.0f - xi.x));
+float RandFloat(inout uint state)
+{
+    return (Rand(state) >> 8) * (1.0f / 16777216.0f);
+}
 
-    return float3(x, y, z);
+float3 CosineSampleHemisphere(float3 N, float2 u)
+{
+    float r = sqrt(u.x);
+    float phi = 6.2831853f * u.y;
+    float3 up = abs(N.z) < 0.999f ? float3(0, 0, 1) : float3(1, 0, 0);
+    float3 T = normalize(cross(up, N));
+    float3 B = cross(N, T);
+    return normalize(T * (r * cos(phi)) + B * (r * sin(phi)) + N * sqrt(1.0f - u.x));
 }
 
 [shader("raygeneration")]
 void MyRaygenShader()
 {
-    uint2 halfPixel = DispatchRaysIndex().xy;
-    uint2 fullPixel = halfPixel;
-    
-    float3 worldPos = worldPosDepthTexture.Load(int3(fullPixel, 0)).xyz;
-    float3 normal = normalize(normalTexture.Load(int3(fullPixel, 0)).xyz);
+    uint2 pixel = DispatchRaysIndex().xy;
 
+    float3 worldPos = worldPosDepthTexture.Load(int3(pixel, 0)).xyz;
+    float3 rawNormal = normalTexture.Load(int3(pixel, 0)).xyz;
+
+    // sky and lights have a zero normal: normalizing it gives NaN
+    if (dot(rawNormal, rawNormal) < 0.01f)
+    {
+        gAOOutput[uint3(pixel, OutputSlice)] = 1.0f;
+        return;
+    }
+    float3 normal = normalize(rawNormal);
+
+    uint seed = pixel.x + pixel.y * DispatchRaysDimensions().x;
+    RandFloat(seed); // scramble the pixel index
+    seed += frameIndex * 1973u;
+    
     float visibility = 0.0f;
 
     for (uint i = 0; i < SampleCount; ++i)
     {
-        float rnd0 = Hash12(float2(halfPixel) + i * 23.17f);
-        float rnd1 = Hash12(float2(halfPixel.yx) + i * 91.73f);
+        float rnd0 = RandFloat(seed);
+        float rnd1 = RandFloat(seed);
 
-        float3 localDir = CosineSampleHemisphere(float2(rnd0, rnd1));
+        float3 localDir = CosineSampleHemisphere(normal, float2(rnd0, rnd1));
 
         float3 tangent;
         float3 bitangent;
         BuildONB(normal, tangent, bitangent);
 
-        float3 rayDir = normalize(
-        localDir.x * tangent +
-        localDir.y * bitangent +
-        localDir.z * normal
+        float3 rayDir = normalize(localDir.x * tangent + localDir.y * bitangent + localDir.z * normal
     );
 
         RayDesc ray;
@@ -88,11 +109,11 @@ void MyRaygenShader()
         ray.TMax = AORadius;
 
         RayPayload payload;
-        payload.color = float4(1.0, 1.0, 1.0, 1.0);
+        payload.color = float4(1.0f, 1.0f, 1.0f, 1.0f);
 
         TraceRay(
         SceneBVH,
-        RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH,
+        RAY_FLAG_NONE,
         0xFF,
         0,
         1,
@@ -105,13 +126,14 @@ void MyRaygenShader()
     }
 
     float ao = visibility / max(1.0f, (float) SampleCount);
-    gAOOutput[uint3(halfPixel, OutputSlice)] = ao;
+    gAOOutput[uint3(pixel, OutputSlice)] = ao;
 }
 
 [shader("closesthit")]
 void MyClosestHitShader(inout RayPayload payload, in MyAttributes attr)
 {
-    payload.color = float4(0.0, 0.0, 0.0, 1);
+    float v = saturate(RayTCurrent() / AORadius);
+    payload.color = float4(v, v, v, 1.0f);
 }
 
 [shader("miss")]

@@ -22,7 +22,7 @@ enum AA_METHOD
 {
 	AA_TAA = 0,
 	AA_FXAA = 1,
-	AA_DLAA = 2
+	AA_DLSS = 2
 };
 
 enum DLSS_UPSCALE_MODE
@@ -126,7 +126,7 @@ public:
 	Microsoft::WRL::ComPtr<ID3D12Resource> renderTargets[2];
 	Microsoft::WRL::ComPtr<ID3D12Resource> depthStencilBuffer;
 
-	AA_METHOD m_aaMethod = AA_METHOD::AA_DLAA;
+	AA_METHOD m_aaMethod = AA_METHOD::AA_DLSS;
 	DLSS_UPSCALE_MODE m_dlssUpscaleMode = DLSS_UPSCALE_MODE::DLSS_BALANCED;
 	sl::DLSSMode m_dlssMode = sl::DLSSMode::eDLAA;
 

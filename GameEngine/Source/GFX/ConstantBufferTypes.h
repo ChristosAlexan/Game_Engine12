@@ -95,5 +95,17 @@ struct CB_AO_Data
 	float AORadius = 0.2f;
 	float NormalBias = 0.0f;
 	uint32_t OutputSlice = 0;
-	int32_t SampleCount = 40;
+	int32_t SampleCount = 1;
+	uint32_t frameIndex = 0;
+	uint32_t padding1 = 0;
+	uint32_t padding2 = 0;
 };
+
+struct CB_Reflections_Data
+{
+	uint32_t frameIndex = 0;
+	uint32_t padding1 = 0;
+	uint32_t padding2 = 0;
+	uint32_t padding3 = 0;
+};
+

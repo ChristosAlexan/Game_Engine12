@@ -50,9 +50,10 @@ namespace RootSlot
         RtVertexData = 7,  // t1 space10
         RtIndexData = 8,  // t2 space10
         RtMeshDataOffsets = 9,  // t3 space10
-        RtReflectionParams = 10, // b5 space0
+        RtReflectionParams = 10, // b6 space1
         RtAoParams = 11, // b5 space1
-        Count = 12
+		HitDistanceUAV = 12, // u1 space5
+        Count = 13
     };
 
     enum class Compute : UINT

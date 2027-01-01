@@ -177,6 +177,7 @@ uint32_t DX12::GetRenderHeight()
 // NVIDIA Streamline initialization pipeline
 bool DX12::InitStreamline()
 {
+    m_dlssUpscaleMode = DLSS_UPSCALE_MODE::DLSS_BALANCED;
     static const sl::Feature features[] = { sl::kFeatureDLSS, sl::kFeatureDLSS_RR };
 
     sl::Preferences pref{};
@@ -392,7 +393,7 @@ void DX12::Initialize(HWND hwnd, const int width, const int height)
 
     CreateDeviceAndFactory();
 
-    if (m_aaMethod == AA_DLAA)
+    if (m_aaMethod == AA_DLSS)
     {
         switch (m_dlssUpscaleMode)
         {
@@ -757,6 +758,7 @@ void DX12::InitializeShaders()
             { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 }
         };
         UINT layoutSize = _countof(inputLayout);
+		depthStencilDesc.DepthEnable = FALSE;
         CreatePSO(vsBlob.Get(), psBlob.Get(), pipelineState_2D, inputLayout, layoutSize, 1, &default_format16_FLOAT, depthStencilDesc);
     }
 
@@ -769,6 +771,7 @@ void DX12::InitializeShaders()
             { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 }
         };
         UINT layoutSize = _countof(inputLayout);
+        depthStencilDesc.DepthEnable = FALSE;
         CreatePSO(vsBlob.Get(), psBlob.Get(), pipelineState_toneMap, inputLayout, layoutSize, 1, &default_format16_FLOAT, depthStencilDesc);
     }
 
@@ -780,6 +783,7 @@ void DX12::InitializeShaders()
             { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 }
         };
         UINT layoutSize = _countof(inputLayout);
+        depthStencilDesc.DepthEnable = TRUE;
         CreatePSO(vsBlob.Get(), psBlob.Get(), pipelineState_Cubemap, inputLayout, layoutSize, 1, &default_format16_FLOAT, depthStencilDesc, D3D12_CULL_MODE_NONE);
     }
 
@@ -994,7 +998,7 @@ void DX12::CreateRTPSO(IDxcBlob* rayTracingBlob, Microsoft::WRL::ComPtr<ID3D12St
     hitGroup->SetHitGroupType(D3D12_HIT_GROUP_TYPE_TRIANGLES);
 
     auto shaderConfig = raytracingPipeline.CreateSubobject<CD3DX12_RAYTRACING_SHADER_CONFIG_SUBOBJECT>();
-    UINT payloadSize = 4 * sizeof(float);   // float4 color
+    UINT payloadSize = 5 * sizeof(float);   // float4 color + float hitT
     UINT attributeSize = 2 * sizeof(float); // float2 barycentrics
     shaderConfig->Config(payloadSize, attributeSize);
 
@@ -1004,7 +1008,7 @@ void DX12::CreateRTPSO(IDxcBlob* rayTracingBlob, Microsoft::WRL::ComPtr<ID3D12St
     globalRootSignature->SetRootSignature(m_globalRaytracingRootSignature.Get());
 
     auto pipelineConfig = raytracingPipeline.CreateSubobject<CD3DX12_RAYTRACING_PIPELINE_CONFIG_SUBOBJECT>();
-    UINT maxRecursionDepth = 1; // primary rays only. 
+    UINT maxRecursionDepth = 1; // primary rays only
     pipelineConfig->Config(maxRecursionDepth);
 
 #if _DEBUG
@@ -1272,6 +1276,8 @@ void DX12::InitializeBuffers()
     srvRtIndexStructuredBuffer.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 2, 11); // t2 space10 index data SRV for rt reflections
     CD3DX12_DESCRIPTOR_RANGE1 srvRtMeshDataOffsetsStructuredBuffer;
     srvRtMeshDataOffsetsStructuredBuffer.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 3, 11); // t3 space10 mesh data offsets SRV for rt reflections
+    CD3DX12_DESCRIPTOR_RANGE1 hitDistanceUAVRange;
+    hitDistanceUAVRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 1, 5); // u1 space5 hit distance UAV for rt reflections
 
     CD3DX12_ROOT_PARAMETER1 globalRaytracingRootParams[static_cast<UINT>(RootSlot::RayTracing::Count)];
 
@@ -1285,8 +1291,9 @@ void DX12::InitializeBuffers()
     globalRaytracingRootParams[static_cast<UINT>(RootSlot::RayTracing::RtVertexData)].InitAsDescriptorTable(1, &srvRtVertexStructuredBuffer, D3D12_SHADER_VISIBILITY_ALL);
     globalRaytracingRootParams[static_cast<UINT>(RootSlot::RayTracing::RtIndexData)].InitAsDescriptorTable(1, &srvRtIndexStructuredBuffer, D3D12_SHADER_VISIBILITY_ALL);
     globalRaytracingRootParams[static_cast<UINT>(RootSlot::RayTracing::RtMeshDataOffsets)].InitAsDescriptorTable(1, &srvRtMeshDataOffsetsStructuredBuffer, D3D12_SHADER_VISIBILITY_ALL);
-    globalRaytracingRootParams[static_cast<UINT>(RootSlot::RayTracing::RtReflectionParams)].InitAsConstantBufferView(5, 0, D3D12_ROOT_DESCRIPTOR_FLAG_NONE, D3D12_SHADER_VISIBILITY_ALL);
+    globalRaytracingRootParams[static_cast<UINT>(RootSlot::RayTracing::RtReflectionParams)].InitAsConstantBufferView(6, 1, D3D12_ROOT_DESCRIPTOR_FLAG_NONE, D3D12_SHADER_VISIBILITY_ALL);
     globalRaytracingRootParams[static_cast<UINT>(RootSlot::RayTracing::RtAoParams)].InitAsConstantBufferView(5, 1, D3D12_ROOT_DESCRIPTOR_FLAG_NONE, D3D12_SHADER_VISIBILITY_ALL);
+    globalRaytracingRootParams[static_cast<UINT>(RootSlot::RayTracing::HitDistanceUAV)].InitAsDescriptorTable(1, &hitDistanceUAVRange, D3D12_SHADER_VISIBILITY_ALL);
 
     CD3DX12_VERSIONED_ROOT_SIGNATURE_DESC globalRaytracingRootSigDesc;
     globalRaytracingRootSigDesc.Init_1_1(_countof(globalRaytracingRootParams), globalRaytracingRootParams, 1, &samplerDesc, D3D12_ROOT_SIGNATURE_FLAG_NONE);
