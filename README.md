@@ -37,24 +37,14 @@ The engine’s purpose is to serve as a platform for exploring **graphics progra
 
 ## Showcase
 
+https://github.com/user-attachments/assets/36488fd3-b378-42e9-8494-3b9753ea06a5
+
+<img width="1666" height="1079" alt="Screenshot 2027-01-02 093803" src="https://github.com/user-attachments/assets/fe38113b-7682-4f11-a22e-b50726a8096f" />
 
 
-https://github.com/user-attachments/assets/b0e6a18f-8b43-4356-986e-035beb5a2fb6
+## Ray-tracing (reflections, shadows, ambient occlusion)
 
-
-
-
-
-https://github.com/user-attachments/assets/d5d39510-d08e-4ac9-bf8c-2f65f75e6710
-
-
-<img width="1335" height="1079" alt="Screenshot 2027-01-01 182827" src="https://github.com/user-attachments/assets/87b6ad03-fff7-405d-b64a-2c6ac4039ddc" />
-
-
-
-## Ray-tracing (reflections, ambient occlusion, shadows)
-<img width="40%" alt="rt_reflections" src="https://github.com/user-attachments/assets/be3a1b4c-2921-403e-aa74-7e8132e3f9e4" /><img width="40%" alt="rt_ao" src="https://github.com/user-attachments/assets/bda24f88-d2f0-4978-b790-6202fd30f868" /><img width="40%" alt="rt_shadows" src="https://github.com/user-attachments/assets/c0fcf9fd-72c0-4021-8066-f2b6830d771b" />
-
+<img width="4889" height="1077" alt="combined-image" src="https://github.com/user-attachments/assets/f2387018-a304-4efc-a6b8-54f7a1696df5" />
 
 
 ## Build Instructions
