@@ -5,6 +5,7 @@ typedef BuiltInTriangleIntersectionAttributes MyAttributes;
 struct [raypayload] RayPayload
 {
     float4 color : read(caller, closesthit, miss) : write(caller, closesthit, miss);
+    float3 normal : read(caller) : write(caller, closesthit, miss);
     float hitT : read(caller) : write(caller, closesthit, miss);
 };
 
@@ -67,6 +68,8 @@ StructuredBuffer<RTVertexData> g_vertexData : register(t1, space11);
 StructuredBuffer<RTIndexData> g_indexData : register(t2, space11);
 StructuredBuffer<RTMeshDataOffsets> g_dataOffsets : register(t3, space11);
 RWTexture2D<float> gHitDistance : register(u1, space5);
+StructuredBuffer<GPULight> g_Lights : register(t0, space2);
+
 SamplerState gSampler : register(s0);
 RaytracingAccelerationStructure SceneBVH : register(t0, space6);
 
@@ -88,6 +91,72 @@ float3 SampleGGXHalfVector(float2 xi, float3 N, float roughness)
     float3 T = normalize(cross(up, N));
     float3 B = cross(N, T);
     return normalize(T * (sinT * cos(phi)) + B * (sinT * sin(phi)) + N * cosT);
+}
+
+float TraceShadow(float3 origin, float3 dir, float maxDist)
+{
+    RayDesc ray;
+    ray.Origin = origin;
+    ray.Direction = dir;
+    ray.TMin = 0.001f;
+    ray.TMax = maxDist;
+
+    RayPayload shadow;
+    shadow.color = float4(0, 0, 0, 0);
+    shadow.hitT = 0.0f;
+
+    TraceRay(SceneBVH, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER, ~0, 0, 1, 0, ray, shadow);
+
+    return shadow.hitT > 0.0f ? 1.0f : 0.0f;
+}
+
+float3 ShadeHit(float3 P, float3 N, float3 albedo)
+{
+    float3 result = albedo * 0.05f;
+
+    for (uint i = 0; i < totalLights; ++i)
+    {
+        GPULight light = g_Lights[i];
+        if (light.strength <= 0.0f)
+            continue;
+
+        float3 L;
+        float dist = 10000.0f;
+        float att = 1.0f;
+
+        if (light.lighType == 0) // directional
+        {
+            L = normalize(-light.direction.xyz);
+        }
+        else // point or spot
+        {
+            float3 toLight = light.position - P;
+            float distSq = dot(toLight, toLight);
+            if (distSq > light.radius * light.radius)
+                continue;
+
+            dist = sqrt(distSq);
+            L = toLight / dist;
+
+            float rFade = max(0.0f, light.radius - light.cutoff);
+            att = (1.0f - smoothstep(rFade * rFade, light.radius * light.radius, distSq)) / distSq;
+
+            if (light.lighType == 1) // spot cone
+            {
+                float3 forward = RotateVectorByQuaternion(float3(0, 0, 1), normalize(light.direction));
+                float outer = light.cutoff / 3.0f;
+                att *= saturate((dot(L, -forward) - outer) / (light.cutoff - outer));
+            }
+        }
+
+        float NdotL = dot(N, L);
+        if (NdotL <= 0.0f || att <= 0.0f)
+            continue;
+
+        float visibility = TraceShadow(P + N * 0.001f, L, dist - 0.001f);
+        result += albedo / 3.14159265f * light.color * light.strength * att * NdotL * visibility;
+    }
+    return result;
 }
 
 [shader("raygeneration")]
@@ -130,11 +199,21 @@ void MyRaygenShader()
 
     RayPayload rayPayload;
     rayPayload.color = float4(0, 0, 0, 1);
+    rayPayload.normal = float3(0.0f, 0.0f, 0.0f);
     rayPayload.hitT = 10000.0f;
 
     TraceRay(SceneBVH, RAY_FLAG_NONE, ~0, 0, 1, 0, ray, rayPayload);
 
     gReflectionOutput[launchIndex] = rayPayload.color;
+    gHitDistance[launchIndex] = rayPayload.hitT;
+    
+    float4 color = float4(0, 0, 0, 0);
+    if (rayPayload.hitT < 10000.0f)
+    {
+        float3 P = ray.Origin + ray.Direction * rayPayload.hitT;
+        color = float4(ShadeHit(P, rayPayload.normal, rayPayload.color), 1.0f);
+    }
+    gReflectionOutput[launchIndex] = color;
     gHitDistance[launchIndex] = rayPayload.hitT;
 }
 
@@ -158,7 +237,13 @@ void MyClosestHitShader(inout RayPayload payload, in BuiltInTriangleIntersection
 
     float3 albedo = bindlessTextures[NonUniformResourceIndex(instance.albedoIndex)].SampleLevel(gSampler, uv, 0).rgb;
 
+    float3 N = cross(v1.position - v0.position, v2.position - v0.position);
+    N = normalize(mul(N, (float3x3) WorldToObject3x4()));
+    if (dot(N, WorldRayDirection()) > 0.0f)
+        N = -N;
+
     payload.color = float4(albedo, 1.0f);
+    payload.normal = N;
     payload.hitT = RayTCurrent();
 }
 
@@ -166,5 +251,6 @@ void MyClosestHitShader(inout RayPayload payload, in BuiltInTriangleIntersection
 void MyMissShader(inout RayPayload payload)
 {
     payload.color = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    payload.normal = float3(0.0f, 0.0f, 0.0f);
     payload.hitT = 10000.0f;
 }

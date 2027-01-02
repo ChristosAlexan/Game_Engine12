@@ -614,6 +614,13 @@ namespace ECS
 		auto* cmdList = GetDX12().GetCmdList();
 		auto* dynamicCB = GetDX12().dynamicCB.get();
 
+		CB_SHADER_LIGHTS lights_data = {};
+
+		auto lightsView = scene->GetRegistry().view<LightComponent>();
+		std::size_t totalLights = lightsView.size();
+		lights_data.totalLights = totalLights;
+		lights_data.padding3 = DirectX::XMFLOAT3(0, 0, 0);
+
 		m_gBuffer.GetGbufferRenderTargetTexture()->TransitionState(cmdList, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 		m_reflectionsTexture->GetResource()->TransitionState(cmdList, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 		m_hitDistanceTexture->GetResource()->TransitionState(cmdList, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -633,6 +640,7 @@ namespace ECS
 
 		if (dynamicCB)
 		{
+			cmdList->SetComputeRootConstantBufferView(static_cast<UINT>(RootSlot::RayTracing::GlobalLightData), dynamicCB->Allocate(lights_data));
 			cmdList->SetComputeRootConstantBufferView(static_cast<UINT>(RootSlot::RayTracing::CameraData), dynamicCB->Allocate(psCameraCB));
 			cmdList->SetComputeRootConstantBufferView(static_cast<UINT>(RootSlot::RayTracing::RtReflectionParams), dynamicCB->Allocate(reflectionsData));
 		}

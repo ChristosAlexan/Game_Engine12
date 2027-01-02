@@ -977,7 +977,7 @@ void DX12::CreateLocalRootSignatureSubobjects(CD3DX12_STATE_OBJECT_DESC* raytrac
     }
 }
 
-void DX12::CreateRTPSO(IDxcBlob* rayTracingBlob, Microsoft::WRL::ComPtr<ID3D12StateObject>& rtpso)
+void DX12::CreateRTPSO(IDxcBlob* rayTracingBlob, Microsoft::WRL::ComPtr<ID3D12StateObject>& rtpso, UINT maxRecursionDepth)
 {
 
     D3D12_DXIL_LIBRARY_DESC dxilLibDesc = {};
@@ -998,7 +998,7 @@ void DX12::CreateRTPSO(IDxcBlob* rayTracingBlob, Microsoft::WRL::ComPtr<ID3D12St
     hitGroup->SetHitGroupType(D3D12_HIT_GROUP_TYPE_TRIANGLES);
 
     auto shaderConfig = raytracingPipeline.CreateSubobject<CD3DX12_RAYTRACING_SHADER_CONFIG_SUBOBJECT>();
-    UINT payloadSize = 5 * sizeof(float);   // float4 color + float hitT
+    UINT payloadSize = 8 * sizeof(float);   // float4 color + float3 normal + float hitT
     UINT attributeSize = 2 * sizeof(float); // float2 barycentrics
     shaderConfig->Config(payloadSize, attributeSize);
 
@@ -1008,7 +1008,6 @@ void DX12::CreateRTPSO(IDxcBlob* rayTracingBlob, Microsoft::WRL::ComPtr<ID3D12St
     globalRootSignature->SetRootSignature(m_globalRaytracingRootSignature.Get());
 
     auto pipelineConfig = raytracingPipeline.CreateSubobject<CD3DX12_RAYTRACING_PIPELINE_CONFIG_SUBOBJECT>();
-    UINT maxRecursionDepth = 1; // primary rays only
     pipelineConfig->Config(maxRecursionDepth);
 
 #if _DEBUG
